@@ -1,0 +1,92 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const VIEWS = {
+  iso: [11, 9, 11],
+  top: [0, 30, 0.01],
+  side: [16, 2.5, 0],
+  close: [4, 3, 4],
+};
+
+export class SceneManager {
+  constructor(container) {
+    this.container = container;
+    this.updaters = [];
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0b0f17);
+    this.scene.fog = new THREE.Fog(0x0b0f17, 45, 110);
+
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 300);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.minDistance = 2;
+    this.controls.maxDistance = 70;
+    this.controls.maxPolarAngle = Math.PI * 0.48;
+    this.setView('iso');
+
+    this.addLights();
+    this.raycaster = new THREE.Raycaster();
+    this.clock = new THREE.Clock();
+    addEventListener('resize', () => this.resize());
+    this.resize();
+  }
+
+  addLights() {
+    this.scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x3b2f22, 1.1));
+    const sun = new THREE.DirectionalLight(0xfff1db, 2.4);
+    sun.position.set(18, 28, 12);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 80 });
+    sun.shadow.bias = -0.0005;
+    this.scene.add(sun);
+  }
+
+  setView(name) {
+    const view = VIEWS[name];
+    if (!view) return;
+    this.camera.position.set(...view);
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
+  }
+
+  pick(event, object) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(pointer, this.camera);
+    return this.raycaster.intersectObject(object)[0]?.point ?? null;
+  }
+
+  resize() {
+    const { clientWidth: width, clientHeight: height } = this.container;
+    this.camera.aspect = width / height;
+    // Widen the view on portrait phones so the scene is not cropped.
+    this.camera.fov = width < height ? 65 : 50;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+  }
+
+  onUpdate(fn) {
+    this.updaters.push(fn);
+  }
+
+  start() {
+    this.renderer.setAnimationLoop(() => {
+      const dt = Math.min(this.clock.getDelta(), 0.05);
+      for (const update of this.updaters) update(dt);
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+    });
+  }
+}

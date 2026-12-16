@@ -1,1 +1,22 @@
-# atomic-iot-lab
+# Atomic IoT Lab
+
+Browser 3D sandbox for assembling, wiring and programming an ESP32 rover.
+Plain ES modules and an import map: no build step, runs on GitHub Pages.
+
+Run locally: `python3 -m http.server` then open http://localhost:8000
+
+## Roadmap
+- [x] **1. Foundation** - scene, lighting, orbit/touch controls, terrain, rocks, responsive HUD
+- [ ] **2. Build mode** - `hardware/ComponentFactory.js`, `hardware/AssemblySystem.js`
+- [ ] **3. Diagram mode** - `wiring/WiringSystem.js`: 3D pins, wires, netlist checks
+- [ ] **4. Driving** - `simulation/PhysicsEngine.js`: differential drive, rock climb/block
+- [ ] **5. Run mode** - `firmware/Esp32Runtime.js`: Arduino-style C++ subset, Serial, GPIO view
+- [ ] **6. Network mode** - `simulation/WifiSimulator.js`: RSSI, antenna gain, packets, cloud panel
+- [ ] **7. Sensors and presets** - HC-SR04, servo, DHT22, OLED, three starter sketches
+
+## Data flow
+Assembly -> parts list -> wiring netlist -> firmware GPIO -> motor voltage -> physics -> sensors/Wi-Fi -> firmware
+
+## Conventions
+- 1 world unit = 1 m for distances. The rover is drawn oversized so it stays visible.
+- `TerrainManager.query(x, z, radius)` is the only collision interface.

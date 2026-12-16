@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Atomic IoT Lab</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main id="viewport" aria-label="3D sandbox"></main>
+
+  <header class="glass topbar">
+    <strong>Atomic IoT Lab</strong>
+    <nav aria-label="Mode">
+      <button class="active">Explore</button>
+      <button disabled title="Coming in phase 2">Build</button>
+      <button disabled title="Coming in phase 3">Diagram</button>
+      <button disabled title="Coming in phase 6">Network</button>
+      <button disabled title="Coming in phase 5">Run</button>
+    </nav>
+  </header>
+
+  <aside class="glass panel" id="panel">
+    <button id="panelToggle" class="panel-head" aria-expanded="true">Environment <span>▾</span></button>
+    <div class="panel-body">
+      <label>Surface
+        <select id="surface"></select>
+      </label>
+      <label>Rocks <output id="rockCountOut"></output>
+        <input id="rockCount" type="range" min="0" max="400" step="10">
+      </label>
+      <button id="reseed" class="wide">New rock layout</button>
+      <div class="group" role="group" aria-label="Camera">
+        <button data-view="iso">Iso</button>
+        <button data-view="top">Top</button>
+        <button data-view="side">Side</button>
+        <button data-view="close">Close</button>
+      </div>
+      <p id="probe" class="readout">Tap the ground to probe it.</p>
+    </div>
+  </aside>
+
+  <p id="error" class="glass" hidden></p>
+
+  <script>
+    addEventListener('error', (e) => {
+      const box = document.getElementById('error');
+      box.hidden = false;
+      box.textContent = 'Could not start the 3D scene: ' + (e.message || 'a file failed to load. Check your connection and reload.');
+    }, true);
+  </script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
