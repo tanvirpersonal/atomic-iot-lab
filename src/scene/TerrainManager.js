@@ -26,15 +26,37 @@ function seededRandom(seed) {
 
 function groundTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
+  canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#ddd';
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#d7d6d0';
+  ctx.fillRect(0, 0, 512, 512);
   const random = seededRandom(3);
-  for (let i = 0; i < 4500; i++) {
-    const shade = 150 + Math.floor(random() * 105);
-    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
-    ctx.fillRect(random() * 256, random() * 256, 1 + random() * 2, 1 + random() * 2);
+
+  // Fine aggregate and subtle concrete mottling.
+  for (let i = 0; i < 15000; i++) {
+    const shade = 168 + Math.floor(random() * 82);
+    const alpha = 0.12 + random() * 0.22;
+    ctx.fillStyle = `rgba(${shade},${shade},${shade},${alpha})`;
+    const size = 0.5 + random() * 2.2;
+    ctx.fillRect(random() * 512, random() * 512, size, size);
+  }
+
+  // Faint expansion joints give the test surface scale without looking like a grid.
+  ctx.strokeStyle = 'rgba(48, 61, 72, 0.13)';
+  ctx.lineWidth = 1.5;
+  for (let p = 0; p <= 512; p += 128) {
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(512, p); ctx.stroke();
+  }
+
+  // Sparse hairline scuffs catch grazing light.
+  for (let i = 0; i < 170; i++) {
+    const x = random() * 512, y = random() * 512;
+    ctx.strokeStyle = `rgba(45, 54, 63, ${0.035 + random() * 0.07})`;
+    ctx.lineWidth = 0.5 + random();
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.lineTo(x + 4 + random() * 22, y + (random() - 0.5) * 3);
+    ctx.stroke();
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
