@@ -17,6 +17,7 @@ export const SOCKETS = {
   hcsr04: { part: 'hcsr04', at: [0, DECK_Y, 1.24] },
   servo: { part: 'servo', at: [0, DECK_Y, 0.92] },
   dht22: { part: 'dht22', at: [-0.6, DECK_Y, -0.12] },
+  divider: { part: 'divider', at: [-0.3, DECK_Y, 0.95] },
   oled: { part: 'oled', at: [-0.42, DECK_Y, 0.42] },
 };
 
@@ -26,7 +27,8 @@ const DROP = 0.9;
 export class AssemblySystem {
   constructor(scene) {
     this.root = new THREE.Group();
-    this.root.add(chassis());
+    this.chassis = chassis();
+    this.root.add(this.chassis);
     scene.add(this.root);
 
     this.mounted = new Map(); // socket id -> part group
@@ -50,6 +52,15 @@ export class AssemblySystem {
       this.root.add(marker);
       this.markers.set(id, marker);
     }
+  }
+
+  /** See-through cardboard, so parts and wires under the deck can be seen. */
+  setXray(on) {
+    const board = this.chassis.userData.board;
+    board.transparent = on;
+    board.opacity = on ? 0.45 : 1;
+    board.depthWrite = !on;
+    board.needsUpdate = true;
   }
 
   onChange(fn) {

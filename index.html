@@ -22,7 +22,7 @@
     <nav aria-label="Mode">
       <button class="active" data-mode="explore">Explore</button>
       <button data-mode="build">Build</button>
-      <button disabled title="Coming in phase 3">Diagram</button>
+      <button data-mode="diagram">Diagram</button>
       <button disabled title="Coming in phase 6">Network</button>
       <button disabled title="Coming in phase 5">Run</button>
     </nav>
@@ -57,6 +57,17 @@
         <button id="assembleAll">Assemble all</button>
         <button id="clearBuild">Strip chassis</button>
       </div>
+    </div>
+    <div class="panel-body" data-panel="diagram" hidden>
+      <p class="readout" id="wireHint"></p>
+      <div id="focusList" class="tray"></div>
+      <div id="pinList" class="pins"></div>
+      <div id="wireList" class="wires"></div>
+      <div class="pair">
+        <button id="autoWire">Auto-wire</button>
+        <button id="clearWires">Remove all</button>
+      </div>
+      <ul id="checks" class="checks"></ul>
     </div>
   </aside>
 

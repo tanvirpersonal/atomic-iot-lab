@@ -8,7 +8,7 @@ Run locally: `python3 -m http.server` then open http://localhost:8000
 ## Roadmap
 - [x] **1. Foundation** - scene, lighting, orbit/touch controls, terrain, rocks, responsive HUD
 - [x] **2. Build mode** - `hardware/ComponentFactory.js`, `hardware/AssemblySystem.js`
-- [ ] **3. Diagram mode** - `wiring/WiringSystem.js`: 3D pins, wires, netlist checks
+- [x] **3. Diagram mode** - `wiring/WiringSystem.js`: 3D pins, wires, netlist checks
 - [ ] **4. Driving** - `simulation/PhysicsEngine.js`: differential drive, rock climb/block
 - [ ] **5. Run mode** - `firmware/Esp32Runtime.js`: Arduino-style C++ subset, Serial, GPIO view
 - [ ] **6. Network mode** - `simulation/WifiSimulator.js`: RSSI, antenna gain, packets, cloud panel

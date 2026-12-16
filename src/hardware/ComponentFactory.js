@@ -73,6 +73,7 @@ export const DECK_Y = 0.65;
 export function chassis() {
   const group = part();
   const board = new THREE.MeshStandardMaterial({ map: cardboardTexture(), roughness: 0.95 });
+  group.userData.board = board;
   for (const y of [DECK_Y - 0.0125, DECK_Y - 0.0875]) box(group, 1.8, 0.025, 2.6, board, 0, y, 0);
   const paper = mat(0x9a6f3f, 0.95);
   for (const z of [-1.28, 1.28]) add(group, flute(1.78, 0.05), paper, 0, DECK_Y - 0.05, z);
@@ -237,6 +238,15 @@ function oled() {
   return group;
 }
 
+/** 1k / 2k resistor divider that brings a 5 V signal down to 3.3 V. */
+function divider() {
+  const group = part();
+  box(group, 0.3, 0.03, 0.22, mat(0x166534, 0.6), 0, 0.03, 0);
+  for (const x of [-0.07, 0.07]) cylinder(group, 0.03, 0.14, mat(0xd6b98c, 0.6), x, 0.07, 0).rotation.x = Math.PI / 2;
+  ['IN', 'OUT', 'GND'].forEach((name, i) => pin(group, name, -0.1 + i * 0.1, 0.13, 0.08));
+  return group;
+}
+
 /** Catalogue shown in the parts tray. */
 export const PARTS = {
   esp32: { label: 'ESP32 DevKit (32U)', build: esp32 },
@@ -247,6 +257,7 @@ export const PARTS = {
   caster: { label: 'Swivel caster', build: caster },
   antenna: { label: '2.4 GHz antenna', build: antenna },
   hcsr04: { label: 'HC-SR04 ultrasonic', build: hcsr04 },
+  divider: { label: 'Echo divider', build: divider },
   servo: { label: 'SG90 servo', build: servo },
   dht22: { label: 'DHT22 sensor', build: dht22 },
   oled: { label: 'OLED 128x64', build: oled },
