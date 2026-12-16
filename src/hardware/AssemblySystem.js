@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PARTS, DECK_Y, chassis } from './ComponentFactory.js';
+import { BUILD_KEY, loadList, saveList } from '../store.js';
 
 const UNDER = DECK_Y - 0.1;
 
@@ -21,7 +22,6 @@ export const SOCKETS = {
   oled: { part: 'oled', at: [-0.42, DECK_Y, 0.42] },
 };
 
-const STORAGE_KEY = 'atomic-iot-lab.build';
 const DROP = 0.9;
 
 export class AssemblySystem {
@@ -54,33 +54,18 @@ export class AssemblySystem {
     }
   }
 
-  /** See-through cardboard, so parts and wires under the deck can be seen. */
-  setXray(on) {
-    const board = this.chassis.userData.board;
-    board.transparent = on;
-    board.opacity = on ? 0.45 : 1;
-    board.depthWrite = !on;
-    board.needsUpdate = true;
-  }
-
   onChange(fn) {
     this.listeners.push(fn);
   }
 
   changed() {
     this.refreshMarkers();
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([...this.mounted.keys()]));
-    } catch { /* storage unavailable: the build lasts for this visit only */ }
+    saveList(BUILD_KEY, [...this.mounted.keys()]);
     this.listeners.forEach((fn) => fn());
   }
 
   load() {
-    let saved = [];
-    try {
-      saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? [];
-    } catch { /* ignore unreadable saves */ }
-    if (!Array.isArray(saved)) return;
+    const saved = loadList(BUILD_KEY);
     for (const id of Object.keys(SOCKETS)) if (saved.includes(id)) this.place(id, false);
   }
 

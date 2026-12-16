@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const VIEWS = {
@@ -24,10 +23,6 @@ export class SceneManager {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
-
-    this.labels = new CSS2DRenderer();
-    this.labels.domElement.className = 'labels';
-    container.appendChild(this.labels.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x080d16);
@@ -79,13 +74,6 @@ export class SceneManager {
     this.controls.update();
   }
 
-  /** Look straight down at a point, close enough to read pin labels. */
-  lookDown(point, distance) {
-    this.controls.target.copy(point);
-    this.camera.position.set(point.x, point.y + distance, point.z + 0.01);
-    this.controls.update();
-  }
-
   setBottomInset(pixels) {
     this.bottomInset = pixels;
     this.resize();
@@ -115,7 +103,6 @@ export class SceneManager {
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    this.labels.setSize(width, height);
   }
 
   onUpdate(fn) {
@@ -128,7 +115,6 @@ export class SceneManager {
       for (const update of this.updaters) update(dt);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
-      this.labels.render(this.scene, this.camera);
     });
   }
 }

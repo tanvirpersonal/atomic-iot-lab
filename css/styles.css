@@ -103,23 +103,3 @@ input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
-
-/* Wiring (Diagram mode) */
-.panel-head { position: sticky; top: 0; z-index: 1; background: #101c2d; }
-.labels { position: absolute; inset: 0; pointer-events: none; }
-.pin-badge { position: absolute; pointer-events: auto; min-height: 0; padding: 1px 4px; font: 600 10px/1.4 ui-monospace, monospace; border-radius: 4px; background: rgba(8,12,20,.9); white-space: nowrap; transform: translate(-50%, calc(-100% - var(--row, 0) * 17px)); }
-.pin-badge.left { transform: translate(calc(-100% - 3px), -50%); }
-.pin-badge.right { transform: translate(3px, -50%); }
-.pin-badge:hover:not(:disabled), .pin-badge:active:not(:disabled) { background: #123047; }
-.pin-badge.left:active:not(:disabled) { transform: translate(calc(-100% - 3px), -50%); }
-.pin-badge.right:active:not(:disabled) { transform: translate(3px, -50%); }
-.pin-badge:not(.left):not(.right):active:not(:disabled) { transform: translate(-50%, calc(-100% - var(--row, 0) * 17px)); }
-.pin-badge.active, .pin-badge.active:hover:not(:disabled) { background: var(--accent); color: #04121a; }
-.pins { display: flex; flex-wrap: wrap; gap: 4px; }
-.pins button, .wires button { min-height: 28px; padding: 2px 7px; font: 12px ui-monospace, monospace; }
-.wires { display: grid; gap: 4px; }
-.wires button { text-align: left; }
-.checks { list-style: none; padding: 0; display: grid; gap: 4px; font-size: 12px; }
-.checks .ok { color: #4ade80; }
-.checks .bad { color: #fca5a5; }
-.checks .warn { color: #fcd34d; }

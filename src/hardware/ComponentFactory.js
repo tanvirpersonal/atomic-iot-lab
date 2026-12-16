@@ -73,7 +73,6 @@ export const DECK_Y = 0.65;
 export function chassis() {
   const group = part();
   const board = new THREE.MeshStandardMaterial({ map: cardboardTexture(), roughness: 0.95 });
-  group.userData.board = board;
   for (const y of [DECK_Y - 0.0125, DECK_Y - 0.0875]) box(group, 1.8, 0.025, 2.6, board, 0, y, 0);
   const paper = mat(0x9a6f3f, 0.95);
   for (const z of [-1.28, 1.28]) add(group, flute(1.78, 0.05), paper, 0, DECK_Y - 0.05, z);

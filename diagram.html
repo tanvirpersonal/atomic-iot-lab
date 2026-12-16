@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Circuit diagram - Atomic IoT Lab</title>
+  <link rel="stylesheet" href="css/diagram.css">
+</head>
+<body>
+  <header>
+    <a href="index.html">← 3D Lab</a>
+    <strong>Circuit diagram</strong>
+    <div class="tools">
+      <button id="addParts">Add all parts</button>
+      <button id="autoWire">Auto-wire</button>
+      <button id="remove" disabled>Delete wire</button>
+      <button id="clear">Clear all</button>
+      <button id="zoomOut" aria-label="Zoom out">−</button>
+      <button id="zoomIn" aria-label="Zoom in">+</button>
+      <button id="fit">Fit</button>
+    </div>
+  </header>
+  <p id="hint" role="status"></p>
+  <main>
+    <div id="sheet"><svg id="diagram" xmlns="http://www.w3.org/2000/svg" aria-label="Circuit diagram"></svg></div>
+    <details id="checksBox" open>
+      <summary id="summary">Checks</summary>
+      <ul id="checks"></ul>
+    </details>
+  </main>
+  <script type="module" src="src/diagram/main.js"></script>
+</body>
+</html>

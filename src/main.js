@@ -13,7 +13,7 @@ const sceneManager = new SceneManager($('viewport'));
 const terrain = new TerrainManager(sceneManager.scene, state);
 const assembly = new AssemblySystem(sceneManager.scene);
 sceneManager.onUpdate((dt) => assembly.update(dt));
-const wiring = new WiringSystem(assembly);
+new WiringSystem(assembly); // draws the saved wires on the rover
 
 // HUD
 for (const [key, { label }] of Object.entries(SURFACES)) {
@@ -89,57 +89,11 @@ $('remove').addEventListener('click', () => {
 $('assembleAll').addEventListener('click', () => { state.selection = null; assembly.assembleAll(); });
 $('clearBuild').addEventListener('click', () => { state.selection = null; assembly.clear(); });
 
-// Diagram mode
-const socketLabel = (socket) => {
-  const { label } = PARTS[SOCKETS[socket].part];
-  return socket.endsWith('L') ? `${label} (L)` : socket.endsWith('R') ? `${label} (R)` : label;
-};
-const pinLabel = (id) => id.replace(':', ' ');
+$('openDiagram').addEventListener('click', () => { location.href = 'diagram.html'; });
+// The back button can restore a stale page after wiring in the diagram.
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
-function makeButton(text, onClick, active = false) {
-  const button = document.createElement('button');
-  button.textContent = text;
-  button.classList.toggle('active', active);
-  button.addEventListener('click', onClick);
-  return button;
-}
-
-function focusPart(socket) {
-  wiring.setFocus(socket);
-  const pins = wiring.pinsOf(socket);
-  const centre = pins.reduce((sum, pin) => sum.add(pin.position), new THREE.Vector3()).divideScalar(pins.length);
-  sceneManager.lookDown(centre, socket === 'esp32' ? 2.3 : 2.6);
-}
-
-function renderDiagram() {
-  const sockets = [...assembly.mounted.keys()].filter((id) => assembly.mounted.get(id).userData.pins.length);
-  $('wireHint').textContent = wiring.message ||
-    (sockets.length ? 'Pick a part, then a pin. Repeat for the other end.' : 'Mount parts in Build mode first.');
-  $('focusList').replaceChildren(...sockets.map((id) =>
-    makeButton(socketLabel(id), () => focusPart(id), wiring.focus === id)));
-  $('pinList').replaceChildren(...wiring.pinsOf(wiring.focus).map((pin) =>
-    makeButton(pin.name, () => wiring.choose(pin.id), wiring.pending === pin.id)));
-  $('wireList').replaceChildren(...wiring.wires.flatMap(([a, b], index) =>
-    [a, b].some((id) => id.split(':')[0] === wiring.focus)
-      ? [makeButton(`✕ ${pinLabel(a)} → ${pinLabel(b)}`, () => wiring.remove(index))] : []));
-
-  const { checks, warnings } = wiring.report();
-  const items = [
-    ...checks.map((c) => [c.ok ? 'ok' : 'bad', `${c.ok ? '✓' : '✗'} ${c.label}: ${c.message}`]),
-    ...warnings.map((w) => ['warn', `! ${w}`]),
-  ];
-  $('checks').replaceChildren(...items.map(([className, text]) => {
-    const item = document.createElement('li');
-    item.className = className;
-    item.textContent = text;
-    return item;
-  }));
-}
-wiring.onChange(renderDiagram);
-$('autoWire').addEventListener('click', () => wiring.autoWire());
-$('clearWires').addEventListener('click', () => wiring.clear());
-
-const TITLES = { explore: 'Environment', build: 'Parts', diagram: 'Wiring' };
+const TITLES = { explore: 'Environment', build: 'Parts' };
 
 function setMode(mode) {
   state.mode = mode;
@@ -149,10 +103,6 @@ function setMode(mode) {
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== mode; });
   $('panelTitle').textContent = TITLES[mode];
-  assembly.setXray(mode === 'diagram');
-  wiring.pending = null;
-  wiring.message = '';
-  wiring.setFocus(null);
   if (mode !== 'explore') {
     setPanel(true);
     sceneManager.setView('close');
