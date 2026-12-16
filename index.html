@@ -24,7 +24,7 @@
       <button data-mode="build">Build</button>
       <button id="openDiagram">Diagram ↗</button>
       <button disabled title="Coming in phase 6">Network</button>
-      <button disabled title="Coming in phase 5">Run</button>
+      <button data-mode="run">Run</button>
     </nav>
   </header>
 
@@ -62,6 +62,21 @@
         <button id="assembleAll">Assemble all</button>
         <button id="clearBuild">Strip chassis</button>
       </div>
+    </div>
+    <div class="panel-body" data-panel="run" hidden>
+      <label>Example
+        <select id="preset"></select>
+      </label>
+      <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Sketch"></textarea>
+      <div class="pair">
+        <button id="runSketch">▶ Run</button>
+        <button id="stopSketch" disabled>■ Stop</button>
+      </div>
+      <p id="runStatus" class="readout" role="status"></p>
+      <label>Serial monitor (115200 baud)
+        <pre id="serial" class="serial"></pre>
+      </label>
+      <div id="gpio" class="gpio"></div>
     </div>
   </aside>
 

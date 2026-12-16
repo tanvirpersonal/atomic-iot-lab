@@ -17,7 +17,7 @@ export class DriveControls {
       button.addEventListener('contextmenu', (e) => e.preventDefault());
     }
     addEventListener('keydown', (e) => {
-      if (!KEYS[e.code] || e.ctrlKey || e.metaKey || e.target.matches('input, select')) return;
+      if (!KEYS[e.code] || e.ctrlKey || e.metaKey || e.target.matches('input, select, textarea')) return;
       e.preventDefault();
       this.held.set(e.code, KEYS[e.code]);
     });

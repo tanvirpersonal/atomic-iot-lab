@@ -119,3 +119,16 @@ label.check { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 700px) {
   .drive { right: 8px; bottom: calc(var(--sheet, 50px) + 16px + env(safe-area-inset-bottom)); }
 }
+
+/* Run mode */
+.panel.wide { width: min(440px, calc(100% - 28px)); }
+textarea { width: 100%; height: 230px; resize: vertical; font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--text); background: #060d18; border: 1px solid var(--line); border-radius: 9px; padding: 8px; white-space: pre; tab-size: 2; }
+.serial { height: 100px; overflow: auto; font: 11px/1.5 ui-monospace, monospace; color: #7cf0b4; background: #04090f; border-radius: 9px; padding: 8px; white-space: pre-wrap; }
+.gpio { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font: 11px ui-monospace, monospace; }
+.gpio div { display: flex; align-items: center; gap: 6px; }
+.gpio span { width: 44px; }
+.gpio meter { flex: 1; min-width: 0; }
+@media (max-width: 700px) {
+  .panel.wide { width: auto; max-height: 62%; }
+  textarea { height: 170px; font-size: 11px; }
+}

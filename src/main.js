@@ -8,6 +8,9 @@ import { AUTO_WIRES } from './wiring/netlist.js';
 import { AXLE_Z, PhysicsEngine, WHEEL_RADIUS } from './simulation/PhysicsEngine.js';
 import { DriveControls } from './simulation/DriveControls.js';
 import { WIRES_KEY, saveList } from './store.js';
+import { Esp32Runtime } from './firmware/Esp32Runtime.js';
+import { PRESETS } from './firmware/presets.js';
+import { sonarDistance } from './firmware/sonar.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -99,7 +102,7 @@ $('openDiagram').addEventListener('click', () => { location.href = 'diagram.html
 // The back button can restore a stale page after wiring in the diagram.
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
-const TITLES = { explore: 'Drive', build: 'Parts' };
+const TITLES = { explore: 'Drive', build: 'Parts', run: 'Firmware' };
 
 function setMode(mode) {
   state.mode = mode;
@@ -111,10 +114,12 @@ function setMode(mode) {
   $('panelTitle').textContent = TITLES[mode];
   $('drive').hidden = mode !== 'explore';
   controls.held.clear();
-  if (mode !== 'explore') {
-    setPanel(true);
+  $('panel').classList.toggle('wide', mode === 'run');
+  if (mode === 'build') {
+    stopSketch();
     sceneManager.setView('close');
   }
+  if (mode !== 'explore') setPanel(true);
   renderBuild();
 }
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -163,7 +168,91 @@ function buildTap(e) {
 const physics = new PhysicsEngine(terrain);
 const controls = new DriveControls($('pad'));
 let circuit = wiring.report();
-assembly.onChange(() => { circuit = wiring.report(); });
+assembly.onChange(() => {
+  circuit = wiring.report();
+  stopSketch();
+});
+
+// Firmware
+const runtime = new Esp32Runtime((pin, triggered) => {
+  const { sonar } = circuit.io;
+  if (!sonar || sonar.echo !== pin || !triggered.delete(sonar.trig)) return 0;
+  const metres = sonarDistance(physics, terrain);
+  return metres === null ? 0 : metres * 100 * 58;
+});
+
+const CODE_KEY = 'atomic-iot-lab.code';
+for (const [key, { label }] of Object.entries(PRESETS)) $('preset').add(new Option(label, key));
+$('preset').add(new Option('My sketch', 'mine'));
+let savedCode = null;
+try { savedCode = localStorage.getItem(CODE_KEY); } catch { /* storage unavailable */ }
+$('code').value = savedCode ?? PRESETS.square.code;
+$('preset').value = savedCode === null ? 'square' : 'mine';
+
+function saveCode() {
+  try { localStorage.setItem(CODE_KEY, $('code').value); } catch { /* storage unavailable */ }
+}
+$('preset').addEventListener('change', (e) => {
+  if (!PRESETS[e.target.value]) return;
+  stopSketch();
+  $('code').value = PRESETS[e.target.value].code;
+  saveCode();
+});
+$('code').addEventListener('input', () => { $('preset').value = 'mine'; saveCode(); });
+$('code').addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab' || e.shiftKey) return;
+  e.preventDefault();
+  e.target.setRangeText('  ', e.target.selectionStart, e.target.selectionEnd, 'end');
+  saveCode();
+});
+
+function showRun(message) {
+  $('runStatus').textContent = message;
+  $('runSketch').textContent = runtime.running ? '↻ Restart' : '▶ Run';
+  $('stopSketch').disabled = !runtime.running;
+}
+function stopSketch() {
+  if (!runtime.running) return;
+  runtime.stop();
+  showRun('Stopped.');
+}
+$('runSketch').addEventListener('click', () => {
+  if (!circuit.io.esp) {
+    runtime.stop();
+    showRun('The ESP32 has no power. Use Quick setup in the Drive tab, or wire it in the Diagram.');
+    return;
+  }
+  runtime.start($('code').value);
+  showRun(runtime.running ? 'Running.' : runtime.error);
+});
+$('stopSketch').addEventListener('click', stopSketch);
+$('resetRover').addEventListener('click', stopSketch);
+showRun('Ready.');
+
+let shownSerial = '';
+let shownGpio = '';
+function updateMonitors() {
+  if (runtime.serial !== shownSerial) {
+    shownSerial = $('serial').textContent = runtime.serial;
+    $('serial').scrollTop = $('serial').scrollHeight;
+  }
+  const pins = Object.entries(runtime.gpio);
+  const signature = pins.map(([pin, value]) => `${pin}:${value.toFixed(2)}`).join();
+  if (signature !== shownGpio) {
+    shownGpio = signature;
+    $('gpio').replaceChildren(...pins.map(([pin, value]) => {
+      const row = document.createElement('div');
+      const label = document.createElement('span');
+      label.textContent = `D${pin}`;
+      const bar = document.createElement('meter');
+      bar.value = value;
+      row.append(label, bar, `${Math.round(value * 100)}%`);
+      return row;
+    }));
+  }
+  const led = assembly.mounted.get('esp32')?.userData.led;
+  if (led) led.material.emissive.setHex(runtime.gpio[2] ? 0x3b82f6 : 0x000000).multiplyScalar(2 * (runtime.gpio[2] ?? 0));
+}
 
 function driveProblem() {
   const { motors } = circuit.io;
@@ -196,14 +285,19 @@ function placeRover() {
 
 let statusText = null;
 sceneManager.onUpdate((dt) => {
-  const driving = state.mode === 'explore';
+  const wasRunning = runtime.running;
+  runtime.step(dt);
+  if (wasRunning && !runtime.running) showRun(runtime.error || 'Stopped.');
+  updateMonitors();
+  const driving = state.mode !== 'build';
   const { motors } = circuit.io;
   // A motor with no wheel on it cannot push the rover.
   const pushing = {};
   for (const side of ['L', 'R']) {
     if (assembly.mounted.has(`wheel${side}`)) pushing[`motor${side}`] = motors[`motor${side}`];
   }
-  if (driving) physics.step(dt, controls.gpio(motors), pushing);
+  // A running sketch owns the pins; otherwise the drive pad does.
+  if (driving) physics.step(dt, runtime.running ? runtime.gpio : controls.gpio(motors), pushing);
   for (const [side, speed] of [['L', physics.vL], ['R', physics.vR]]) {
     const wheel = assembly.mounted.get(`wheel${side}`);
     if (wheel) wheel.userData.spin.rotation.x += (speed / WHEEL_RADIUS) * dt;
@@ -211,7 +305,8 @@ sceneManager.onUpdate((dt) => {
   placeRover();
 
   const problem = driveProblem();
-  const text = problem ?? (physics.blocked ? 'Blocked by a boulder. Back away.' : 'Hold the arrows or WASD to drive.');
+  const idle = runtime.running ? 'Your sketch is driving. Stop it in the Run tab.' : 'Hold the arrows or WASD to drive.';
+  const text = problem ?? (physics.blocked ? 'Blocked by a boulder.' : idle);
   if (text !== statusText) {
     statusText = $('driveStatus').textContent = text;
     $('quickSetup').hidden = !problem;
