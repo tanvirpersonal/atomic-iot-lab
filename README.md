@@ -9,7 +9,7 @@ Run locally: `python3 -m http.server` then open http://localhost:8000
 - [x] **1. Foundation** - scene, lighting, orbit/touch controls, terrain, rocks, responsive HUD
 - [x] **2. Build mode** - `hardware/ComponentFactory.js`, `hardware/AssemblySystem.js`
 - [x] **3. Diagram** - `diagram.html`: 2D circuit page with netlist checks; wires also drawn on the 3D rover
-- [ ] **4. Driving** - `simulation/PhysicsEngine.js`: differential drive, rock climb/block
+- [x] **4. Driving** - `simulation/PhysicsEngine.js`: differential drive, rock climb/block; manual drive pad
 - [ ] **5. Run mode** - `firmware/Esp32Runtime.js`: Arduino-style C++ subset, Serial, GPIO view
 - [ ] **6. Network mode** - `simulation/WifiSimulator.js`: RSSI, antenna gain, packets, cloud panel
 - [ ] **7. Sensors and presets** - HC-SR04, servo, DHT22, OLED, three starter sketches

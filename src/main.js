@@ -4,6 +4,10 @@ import { TerrainManager, SURFACES } from './scene/TerrainManager.js';
 import { AssemblySystem, SOCKETS } from './hardware/AssemblySystem.js';
 import { PARTS } from './hardware/ComponentFactory.js';
 import { WiringSystem } from './wiring/WiringSystem.js';
+import { AUTO_WIRES } from './wiring/netlist.js';
+import { AXLE_Z, PhysicsEngine, WHEEL_RADIUS } from './simulation/PhysicsEngine.js';
+import { DriveControls } from './simulation/DriveControls.js';
+import { WIRES_KEY, saveList } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,7 +17,7 @@ const sceneManager = new SceneManager($('viewport'));
 const terrain = new TerrainManager(sceneManager.scene, state);
 const assembly = new AssemblySystem(sceneManager.scene);
 sceneManager.onUpdate((dt) => assembly.update(dt));
-new WiringSystem(assembly); // draws the saved wires on the rover
+const wiring = new WiringSystem(assembly); // draws the saved wires on the rover
 
 // HUD
 for (const [key, { label }] of Object.entries(SURFACES)) {
@@ -42,7 +46,9 @@ document.querySelectorAll('[data-view]').forEach((button) => {
 const phone = matchMedia('(max-width: 700px)');
 
 function fitSheet() {
-  sceneManager.setBottomInset(phone.matches ? $('panel').offsetHeight : 0);
+  const sheet = phone.matches ? $('panel').offsetHeight : 0;
+  document.documentElement.style.setProperty('--sheet', `${sheet}px`);
+  sceneManager.setBottomInset(sheet);
 }
 
 function setPanel(open) {
@@ -93,7 +99,7 @@ $('openDiagram').addEventListener('click', () => { location.href = 'diagram.html
 // The back button can restore a stale page after wiring in the diagram.
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
-const TITLES = { explore: 'Environment', build: 'Parts' };
+const TITLES = { explore: 'Drive', build: 'Parts' };
 
 function setMode(mode) {
   state.mode = mode;
@@ -103,6 +109,8 @@ function setMode(mode) {
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== mode; });
   $('panelTitle').textContent = TITLES[mode];
+  $('drive').hidden = mode !== 'explore';
+  controls.held.clear();
   if (mode !== 'explore') {
     setPanel(true);
     sceneManager.setView('close');
@@ -150,6 +158,65 @@ function buildTap(e) {
   state.selection = assembly.partAt(sceneManager.ray(e));
   renderBuild();
 }
+
+// Driving
+const physics = new PhysicsEngine(terrain);
+const controls = new DriveControls($('pad'));
+let circuit = wiring.report();
+assembly.onChange(() => { circuit = wiring.report(); });
+
+function driveProblem() {
+  const { motors } = circuit.io;
+  const ready = ['L', 'R'].filter((side) => motors[`motor${side}`] && assembly.mounted.has(`wheel${side}`));
+  if (ready.length === 2) return null;
+  const failed = circuit.checks.find((c) => !c.ok && /Motor|motor|ESP32/.test(c.label));
+  if (failed) return `${failed.label}: ${failed.message}`;
+  if (ready.length === 1) return 'Only one side can drive.';
+  return 'The rover needs motors, wheels and wiring.';
+}
+
+$('speed').addEventListener('input', (e) => {
+  controls.speed = e.target.value / 100;
+  $('speedOut').value = `${e.target.value}%`;
+});
+$('follow').addEventListener('change', (e) => { sceneManager.following = e.target.checked; });
+$('resetRover').addEventListener('click', () => { physics.reset(); sceneManager.setView('iso'); });
+$('quickSetup').addEventListener('click', () => {
+  assembly.assembleAll();
+  saveList(WIRES_KEY, AUTO_WIRES);
+  location.reload();
+});
+
+function placeRover() {
+  const origin = physics.point(0, -AXLE_Z);
+  assembly.root.position.set(origin.x, physics.y, origin.z);
+  assembly.root.rotation.set(physics.pitch, physics.heading, physics.roll, 'YXZ');
+  sceneManager.follow(origin.x, origin.z);
+}
+
+let statusText = null;
+sceneManager.onUpdate((dt) => {
+  const driving = state.mode === 'explore';
+  const { motors } = circuit.io;
+  // A motor with no wheel on it cannot push the rover.
+  const pushing = {};
+  for (const side of ['L', 'R']) {
+    if (assembly.mounted.has(`wheel${side}`)) pushing[`motor${side}`] = motors[`motor${side}`];
+  }
+  if (driving) physics.step(dt, controls.gpio(motors), pushing);
+  for (const [side, speed] of [['L', physics.vL], ['R', physics.vR]]) {
+    const wheel = assembly.mounted.get(`wheel${side}`);
+    if (wheel) wheel.userData.spin.rotation.x += (speed / WHEEL_RADIUS) * dt;
+  }
+  placeRover();
+
+  const problem = driveProblem();
+  const text = problem ?? (physics.blocked ? 'Blocked by a boulder. Back away.' : 'Hold the arrows or WASD to drive.');
+  if (text !== statusText) {
+    statusText = $('driveStatus').textContent = text;
+    $('quickSetup').hidden = !problem;
+  }
+});
 
 renderBuild();
 sceneManager.start();

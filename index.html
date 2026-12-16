@@ -20,7 +20,7 @@
   <header class="glass topbar">
     <div class="brand-lockup"><img src="assets/atomic-iot-mark.svg" alt="" width="34" height="34"><span><strong>Atomic IoT Lab</strong><small>INTERACTIVE ROBOTICS WORKBENCH</small></span></div>
     <nav aria-label="Mode">
-      <button class="active" data-mode="explore">Explore</button>
+      <button class="active" data-mode="explore">Drive</button>
       <button data-mode="build">Build</button>
       <button id="openDiagram">Diagram ↗</button>
       <button disabled title="Coming in phase 6">Network</button>
@@ -29,7 +29,7 @@
   </header>
 
   <aside class="glass panel" id="panel">
-    <button id="panelToggle" class="panel-head" aria-expanded="true"><span id="panelTitle">Environment</span> <span>▾</span></button>
+    <button id="panelToggle" class="panel-head" aria-expanded="true"><span id="panelTitle">Drive</span> <span>▾</span></button>
     <div class="panel-body" data-panel="explore">
       <label>Surface
         <select id="surface"></select>
@@ -44,6 +44,11 @@
         <button data-view="side">Side</button>
         <button data-view="close">Close</button>
       </div>
+      <label>Motor power <output id="speedOut">80%</output>
+        <input id="speed" type="range" min="30" max="100" step="5" value="80">
+      </label>
+      <label class="check"><input id="follow" type="checkbox" checked> Camera follows rover</label>
+      <button id="resetRover">Reset rover</button>
       <p id="probe" class="readout">Tap the ground to probe it.</p>
     </div>
     <div class="panel-body" data-panel="build" hidden>
@@ -59,6 +64,17 @@
       </div>
     </div>
   </aside>
+
+  <div id="drive" class="drive">
+    <p id="driveStatus" class="glass" role="status"></p>
+    <button id="quickSetup" class="glass" hidden>Quick setup: build and wire rover</button>
+    <div id="pad" class="pad">
+      <button data-drive="up" aria-label="Forward">▲</button>
+      <button data-drive="left" aria-label="Turn left">◀</button>
+      <button data-drive="down" aria-label="Reverse">▼</button>
+      <button data-drive="right" aria-label="Turn right">▶</button>
+    </div>
+  </div>
 
   <p id="error" class="glass" hidden></p>
 

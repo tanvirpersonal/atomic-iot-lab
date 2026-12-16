@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SOCKETS } from '../hardware/AssemblySystem.js';
 import { WIRES_KEY, loadList, saveList } from '../store.js';
-import { isGround, isPower, refusal } from './netlist.js';
+import { evaluate, isGround, isPower, refusal } from './netlist.js';
 
 const SIGNAL_COLORS = [0xfacc15, 0x22c55e, 0x3b82f6, 0xf97316, 0xa855f7, 0x06b6d4, 0xec4899, 0xf4f4f5];
 
@@ -17,6 +17,11 @@ export class WiringSystem {
     }
     this.redraw();
     assembly.onChange(() => this.prune());
+  }
+
+  /** Which devices work with this circuit, plus their GPIO numbers. */
+  report() {
+    return evaluate(this.wires, new Set(this.assembly.mounted.keys()));
   }
 
   /** Pin position in rover space, or null if that part is not mounted. */

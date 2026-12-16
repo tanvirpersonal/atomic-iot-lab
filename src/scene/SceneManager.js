@@ -14,6 +14,8 @@ export class SceneManager {
     this.container = container;
     this.updaters = [];
     this.bottomInset = 0;
+    this.focusPoint = new THREE.Vector3();
+    this.following = true;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
@@ -69,9 +71,18 @@ export class SceneManager {
   setView(name) {
     const view = VIEWS[name];
     if (!view) return;
-    this.camera.position.set(...view);
-    this.controls.target.set(0, 0, 0);
+    this.camera.position.set(...view).add(this.focusPoint);
+    this.controls.target.copy(this.focusPoint);
     this.controls.update();
+  }
+
+  /** Keep the camera with a moving target without changing the viewing angle. */
+  follow(x, z) {
+    const delta = new THREE.Vector3(x, 0, z).sub(this.focusPoint);
+    this.focusPoint.add(delta);
+    if (!this.following) return;
+    this.camera.position.add(delta);
+    this.controls.target.add(delta);
   }
 
   setBottomInset(pixels) {
