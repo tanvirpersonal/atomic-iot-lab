@@ -16,20 +16,22 @@ export class SceneManager {
     this.bottomInset = 0;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0b0f17);
-    this.scene.fog = new THREE.Fog(0x0b0f17, 45, 110);
+    this.scene.background = new THREE.Color(0x080d16);
+    this.scene.fog = new THREE.Fog(0x080d16, 52, 125);
 
     // Soft reflections so metal parts do not render black.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.35;
+    this.scene.environmentIntensity = 0.48;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 300);
@@ -48,8 +50,14 @@ export class SceneManager {
   }
 
   addLights() {
-    this.scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x3b2f22, 1.1));
-    const sun = new THREE.DirectionalLight(0xfff1db, 2.4);
+    this.scene.add(new THREE.HemisphereLight(0xcfe7ff, 0x293344, 1.35));
+    const fill = new THREE.DirectionalLight(0x68aaff, 0.72);
+    fill.position.set(-16, 10, -12);
+    this.scene.add(fill);
+    const rim = new THREE.DirectionalLight(0x42dff2, 0.42);
+    rim.position.set(2, 8, -20);
+    this.scene.add(rim);
+    const sun = new THREE.DirectionalLight(0xffe5c2, 2.1);
     sun.position.set(18, 28, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
