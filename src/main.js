@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import { SceneManager } from './scene/SceneManager.js';
 import { TerrainManager, SURFACES } from './scene/TerrainManager.js';
+import { AssemblySystem, SOCKETS } from './hardware/AssemblySystem.js';
+import { PARTS } from './hardware/ComponentFactory.js';
 
 const $ = (id) => document.getElementById(id);
 
-const state = { surface: 'dirt', rockCount: 160, seed: 7 };
+const state = { mode: 'explore', selection: null, surface: 'dirt', rockCount: 160, seed: 7 };
 
 const sceneManager = new SceneManager($('viewport'));
 const terrain = new TerrainManager(sceneManager.scene, state);
+const assembly = new AssemblySystem(sceneManager.scene);
+sceneManager.onUpdate((dt) => assembly.update(dt));
 
 // HUD
 for (const [key, { label }] of Object.entries(SURFACES)) {
@@ -33,12 +37,71 @@ document.querySelectorAll('[data-view]').forEach((button) => {
   button.addEventListener('click', () => sceneManager.setView(button.dataset.view));
 });
 
+const phone = matchMedia('(max-width: 700px)');
+
+function fitSheet() {
+  sceneManager.setBottomInset(phone.matches ? $('panel').offsetHeight : 0);
+}
+
 function setPanel(open) {
   $('panel').classList.toggle('collapsed', !open);
   $('panelToggle').setAttribute('aria-expanded', String(open));
 }
+new ResizeObserver(fitSheet).observe($('panel'));
+phone.addEventListener('change', fitSheet);
 $('panelToggle').addEventListener('click', () => setPanel($('panel').classList.contains('collapsed')));
-if (matchMedia('(max-width: 700px)').matches) setPanel(false);
+if (phone.matches) setPanel(false);
+
+// Build mode
+for (const [id, { label }] of Object.entries(PARTS)) {
+  const button = document.createElement('button');
+  button.dataset.part = id;
+  button.textContent = label;
+  button.addEventListener('click', () => {
+    state.selection = null;
+    assembly.select(assembly.selected === id ? null : id);
+    renderBuild();
+  });
+  $('tray').append(button);
+}
+
+function renderBuild() {
+  for (const button of $('tray').children) {
+    const id = button.dataset.part;
+    button.disabled = assembly.freeSockets(id).length === 0;
+    button.classList.toggle('active', assembly.selected === id);
+  }
+  $('selection').hidden = !state.selection;
+  if (state.selection) $('selectionName').textContent = PARTS[SOCKETS[state.selection].part].label;
+  $('buildHint').textContent = assembly.selected
+    ? 'Tap a glowing ring to snap it on.'
+    : `${assembly.mounted.size}/${Object.keys(SOCKETS).length} mounted. Pick a part, or tap one on the rover.`;
+}
+assembly.onChange(renderBuild);
+
+$('remove').addEventListener('click', () => {
+  const id = state.selection;
+  state.selection = null;
+  assembly.unmount(id);
+});
+$('assembleAll').addEventListener('click', () => { state.selection = null; assembly.assembleAll(); });
+$('clearBuild').addEventListener('click', () => { state.selection = null; assembly.clear(); });
+
+function setMode(mode) {
+  state.mode = mode;
+  state.selection = null;
+  assembly.select(null);
+  marker.visible = false;
+  document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== mode; });
+  $('panelTitle').textContent = mode === 'build' ? 'Parts' : 'Environment';
+  if (mode === 'build') {
+    setPanel(true);
+    sceneManager.setView('close');
+  }
+  renderBuild();
+}
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
 // Probe: a tap (not a drag) on the ground reports what the physics engine will see there.
 const marker = new THREE.Mesh(
@@ -55,6 +118,10 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointerup', (e) => {
   if (!press || !e.isPrimary || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) return;
+  if (state.mode === 'build') {
+    buildTap(e);
+    return;
+  }
   const point = sceneManager.pick(e, terrain.ground);
   if (!point) return;
   const hit = terrain.query(point.x, point.z, 0.7);
@@ -66,4 +133,15 @@ canvas.addEventListener('pointerup', (e) => {
     `rock height ${hit.height.toFixed(2)} m\nfriction ${hit.friction.toFixed(2)}`;
 });
 
+function buildTap(e) {
+  if (assembly.selected) {
+    const socket = assembly.socketAt(e.clientX, e.clientY, sceneManager.camera, canvas.getBoundingClientRect());
+    if (socket) assembly.mount(socket);
+    return;
+  }
+  state.selection = assembly.partAt(sceneManager.ray(e));
+  renderBuild();
+}
+
+renderBuild();
 sceneManager.start();

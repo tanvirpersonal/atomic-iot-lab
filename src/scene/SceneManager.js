@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const VIEWS = {
   iso: [11, 9, 11],
@@ -12,6 +13,7 @@ export class SceneManager {
   constructor(container) {
     this.container = container;
     this.updaters = [];
+    this.bottomInset = 0;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -23,6 +25,12 @@ export class SceneManager {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b0f17);
     this.scene.fog = new THREE.Fog(0x0b0f17, 45, 110);
+
+    // Soft reflections so metal parts do not render black.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.35;
+    pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 300);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -58,14 +66,23 @@ export class SceneManager {
     this.controls.update();
   }
 
-  pick(event, object) {
+  setBottomInset(pixels) {
+    this.bottomInset = pixels;
+    this.resize();
+  }
+
+  ray(event) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const pointer = new THREE.Vector2(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
       -((event.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(pointer, this.camera);
-    return this.raycaster.intersectObject(object)[0]?.point ?? null;
+    return this.raycaster;
+  }
+
+  pick(event, object) {
+    return this.ray(event).intersectObject(object)[0]?.point ?? null;
   }
 
   resize() {
@@ -73,6 +90,9 @@ export class SceneManager {
     this.camera.aspect = width / height;
     // Widen the view on portrait phones so the scene is not cropped.
     this.camera.fov = width < height ? 65 : 50;
+    // Lift the scene above a bottom sheet so it stays visible.
+    if (this.bottomInset) this.camera.setViewOffset(width, height, 0, this.bottomInset / 2, width, height);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
   }

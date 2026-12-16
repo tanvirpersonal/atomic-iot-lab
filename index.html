@@ -20,8 +20,8 @@
   <header class="glass topbar">
     <strong>Atomic IoT Lab</strong>
     <nav aria-label="Mode">
-      <button class="active">Explore</button>
-      <button disabled title="Coming in phase 2">Build</button>
+      <button class="active" data-mode="explore">Explore</button>
+      <button data-mode="build">Build</button>
       <button disabled title="Coming in phase 3">Diagram</button>
       <button disabled title="Coming in phase 6">Network</button>
       <button disabled title="Coming in phase 5">Run</button>
@@ -29,8 +29,8 @@
   </header>
 
   <aside class="glass panel" id="panel">
-    <button id="panelToggle" class="panel-head" aria-expanded="true">Environment <span>▾</span></button>
-    <div class="panel-body">
+    <button id="panelToggle" class="panel-head" aria-expanded="true"><span id="panelTitle">Environment</span> <span>▾</span></button>
+    <div class="panel-body" data-panel="explore">
       <label>Surface
         <select id="surface"></select>
       </label>
@@ -45,6 +45,18 @@
         <button data-view="close">Close</button>
       </div>
       <p id="probe" class="readout">Tap the ground to probe it.</p>
+    </div>
+    <div class="panel-body" data-panel="build" hidden>
+      <p class="readout" id="buildHint"></p>
+      <div id="tray" class="tray"></div>
+      <div id="selection" class="selection" hidden>
+        <span id="selectionName"></span>
+        <button id="remove">Remove</button>
+      </div>
+      <div class="pair">
+        <button id="assembleAll">Assemble all</button>
+        <button id="clearBuild">Strip chassis</button>
+      </div>
     </div>
   </aside>
 

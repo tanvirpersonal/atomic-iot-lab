@@ -19,6 +19,10 @@ label { display:grid; gap:4px; color:var(--muted); }
 output { color:var(--text); }
 input[type=range] { width:100%; accent-color:var(--accent); }
 .group { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
+.tray { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+.tray button { font-size:12px; line-height:1.2; }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+.selection { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .readout { font:12px/1.5 ui-monospace, monospace; color:var(--muted); white-space:pre-line; }
 #error { left:10px; right:10px; bottom:10px; padding:12px; color:#fca5a5; }
 
