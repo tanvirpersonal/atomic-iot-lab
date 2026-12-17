@@ -1,5 +1,6 @@
 /** Runs a compiled sketch in simulated time and holds GPIO and Serial state. */
 import { compile } from './compiler.js';
+import { SSID } from '../simulation/WifiSimulator.js';
 
 const BUDGET = 3000; // loop passes per frame
 const OUTPUT_PINS = new Set([1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33]);
@@ -7,8 +8,9 @@ const SERIAL_LIMIT = 4000;
 
 export class Esp32Runtime {
   /** `measureEcho(pin, trigger)` returns a pulse length in microseconds, or 0. */
-  constructor(measureEcho) {
+  constructor(measureEcho, network = null) {
     this.measureEcho = measureEcho;
+    this.network = network; // { link(), cloud }
     this.serial = '';
     this.stop();
   }
@@ -43,6 +45,8 @@ export class Esp32Runtime {
     this.triggered = new Set();
     this.baud = 0;
     this.budget = BUDGET;
+    this.wifi = null; // { ssid, readyAt } after WiFi.begin()
+    this.response = '';
   }
 
   fail(error) {
@@ -103,6 +107,56 @@ export class Esp32Runtime {
     const shown = this.baud === 115200 ? text : text.replace(/[^\n]/g, '?');
     this.serial = (this.serial + shown).slice(-SERIAL_LIMIT);
   }
+  // Wi-Fi, HTTP and MQTT.
+  WiFi_begin(ssid) {
+    this.wifi = { ssid, readyAt: this.now + 1200 };
+  }
+  WiFi_status() {
+    if (!this.wifi) return 0;
+    if (this.wifi.ssid !== SSID) return 1;
+    if (!this.network.link().connected) {
+      this.wifi.readyAt = this.now + 800; // reconnects shortly after coming back
+      return 6;
+    }
+    return this.now >= this.wifi.readyAt ? 3 : 6;
+  }
+  WiFi_RSSI() {
+    return this.WiFi_status() === 3 ? this.network.link().rssi : 0;
+  }
+  WiFi_localIP() {
+    return this.WiFi_status() === 3 ? '192.168.4.2' : '0.0.0.0';
+  }
+  http_begin(url) { this.url = url; }
+  http_addHeader() {}
+  http_end() { this.response = ''; }
+  http_getString() { return this.response; }
+  /** One request and reply. Returns an HTTP status, or -1 if it failed. */
+  *request(label) {
+    if (this.WiFi_status() !== 3) return -1;
+    const { cloud } = this.network;
+    const link = this.network.link();
+    const sent = cloud.transfer(link, true, label);
+    yield link.latency;
+    return sent && cloud.transfer(this.network.link(), false, null) ? 200 : -1;
+  }
+  *http_POST(body) {
+    return yield* this.request(`POST ${body}`);
+  }
+  *http_GET() {
+    const status = yield* this.request(null);
+    this.response = status === 200 ? this.network.cloud.desired : '';
+    return status;
+  }
+  mqtt_setServer() {}
+  mqtt_connect() { return this.WiFi_status() === 3; }
+  *mqtt_publish(topic, message) {
+    if (this.WiFi_status() !== 3) return false;
+    const link = this.network.link();
+    const sent = this.network.cloud.transfer(link, true, `MQTT ${topic} ${message}`);
+    yield link.latency;
+    return sent;
+  }
+
   text(value, type) {
     if (type === 'float') return Number(value).toFixed(2);
     if (type === 'char') return String.fromCharCode(value);

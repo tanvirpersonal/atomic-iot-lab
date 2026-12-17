@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BOOTH } from '../simulation/WifiSimulator.js';
 
 export const SURFACES = {
   dirt: { label: 'Packed dirt', color: 0x8a6f50, friction: 0.8 },
@@ -12,6 +13,8 @@ export const TERRAIN_SIZE = 80;
 export const CLIMB_LIMIT = 0.22;
 const CELL = 2;
 const SPAWN_CLEAR = 3.5;
+/** Solid fixtures: no rocks spawn on them and nothing drives through them. */
+const FIXTURES = [{ x: BOOTH.x, z: BOOTH.z, radius: 0.8, height: 3, climbable: false }];
 
 function seededRandom(seed) {
   let a = seed >>> 0;
@@ -106,7 +109,7 @@ export class TerrainManager {
     while (this.rocks.length < Math.min(count, this.mesh.instanceMatrix.count)) {
       const x = (random() * 2 - 1) * half;
       const z = (random() * 2 - 1) * half;
-      if (Math.hypot(x, z) < SPAWN_CLEAR) continue;
+      if (Math.hypot(x, z) < SPAWN_CLEAR || Math.hypot(x - BOOTH.x, z - BOOTH.z) < 2.5) continue;
       const boulder = random() < 0.22;
       const radius = boulder ? 0.45 + random() * 0.8 : 0.1 + random() * 0.14;
       // Rocks are squashed and partly buried; height is what sticks out of the ground.
@@ -120,15 +123,20 @@ export class TerrainManager {
       this.mesh.setMatrixAt(this.rocks.length, dummy.matrix);
 
       const rock = { x, z, radius, height, climbable: height <= CLIMB_LIMIT };
-      this.rocks.push(rock);
-      const key = this.cellKey(Math.floor(x / CELL), Math.floor(z / CELL));
-      if (!this.grid.has(key)) this.grid.set(key, []);
-      this.grid.get(key).push(rock);
+      this.addObstacle(rock);
     }
 
     this.mesh.count = this.rocks.length;
+    FIXTURES.forEach((fixture) => this.addObstacle(fixture));
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.computeBoundingSphere();
+  }
+
+  addObstacle(obstacle) {
+    this.rocks.push(obstacle);
+    const key = this.cellKey(Math.floor(obstacle.x / CELL), Math.floor(obstacle.z / CELL));
+    if (!this.grid.has(key)) this.grid.set(key, []);
+    this.grid.get(key).push(obstacle);
   }
 
   cellKey(i, j) {

@@ -5,7 +5,7 @@
  */
 const TYPES = new Set(['void', 'int', 'long', 'short', 'float', 'double', 'bool', 'boolean', 'byte', 'char', 'String',
   'unsigned', 'signed', 'uint8_t', 'uint16_t', 'uint32_t', 'int8_t', 'int16_t', 'int32_t', 'size_t']);
-const CONSTANTS = { HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: 2, true: 1, false: 0 };
+const CONSTANTS = { HIGH: 1, LOW: 0, WL_IDLE_STATUS: 0, WL_NO_SSID_AVAIL: 1, WL_CONNECTED: 3, WL_DISCONNECTED: 6, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: 2, true: 1, false: 0 };
 /** name: [minimum args, maximum args, result type] */
 const BUILTINS = {
   pinMode: [2, 2, 'void'], digitalWrite: [2, 2, 'void'], digitalRead: [1, 1, 'int'], analogWrite: [2, 2, 'void'],
@@ -13,6 +13,16 @@ const BUILTINS = {
   map: [5, 5, 'int'], constrain: [3, 3, 'num'], min: [2, 2, 'num'], max: [2, 2, 'num'], abs: [1, 1, 'num'],
   random: [1, 2, 'int'], randomSeed: [1, 1, 'void'], delay: [1, 1, 'void'], delayMicroseconds: [1, 1, 'void'],
 };
+/** Library objects. method: [argument types, result type, waits for the network] */
+const OBJECTS = {
+  WiFi: { begin: [['String', 'String?'], 'void'], status: [[], 'int'], RSSI: [[], 'int'], localIP: [[], 'String'] },
+  http: {
+    begin: [['String'], 'void'], addHeader: [['String', 'String'], 'void'], end: [[], 'void'],
+    POST: [['String'], 'int', true], GET: [[], 'int', true], getString: [[], 'String'],
+  },
+  mqtt: { setServer: [['String', 'int'], 'void'], connect: [['String'], 'bool'], publish: [['String', 'String'], 'bool', true] },
+};
+const DECLARATIONS = new Set(['HTTPClient', 'WiFiClient', 'PubSubClient']);
 const BINARY = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '%']];
 const ASSIGN = new Set(['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=']);
 
@@ -38,8 +48,7 @@ function tokenize(source) {
     else if (directive) {
       const define = /^#\s*define\s+([A-Za-z_]\w*)\s+(.+?)\s*(\/\/.*)?$/.exec(text);
       if (define) defines.set(define[1], tokenize(define[2]).slice(0, -1));
-      else if (/WiFi|HTTP|MQTT|PubSub/i.test(text)) throw new SketchError('Wi-Fi libraries arrive with Network mode', line);
-      else if (!/^#\s*include\s*[<"]Arduino\.h/.test(text)) throw new SketchError(`not supported: ${text}`, line);
+      else if (!/^#\s*include\s*[<"](Arduino|WiFi|HTTPClient|PubSubClient)\.h/.test(text)) throw new SketchError(`not supported: ${text}`, line);
     } else if (word && defines.has(word)) tokens.push(...defines.get(word).map((t) => ({ ...t, line })));
     else {
       const type = string ? 'string' : char ? 'char' : number ? 'number' : word ? 'word' : punct ? 'punct' : '';
@@ -149,6 +158,25 @@ export function compile(source) {
     return fail(`Serial.${method}() is not supported`, token);
   }
 
+  function library(object, token) {
+    expect('.');
+    const method = name();
+    if (!Object.hasOwn(OBJECTS[object], method)) fail(`${object}.${method}() is not supported`, token);
+    const [params, type, waits] = OBJECTS[object][method];
+    const list = args();
+    const required = params.filter((p) => !p.endsWith('?')).length;
+    if (list.length < required || list.length > params.length) fail(`wrong number of values for ${object}.${method}()`, token);
+    const values = list.map((v, i) => coerce(v, params[i].replace('?', '')));
+    const js = `$r.${object}_${method}(${values.join(',')})`;
+    if (waits && !current) fail(`${object}.${method}() must be inside a function`, token);
+    return { js: waits ? `(yield* ${js})` : js, type };
+  }
+
+  // "HTTPClient http;" and similar need no code here.
+  function skipObject() {
+    while (next().text !== ';') if (peek().type === 'end') fail('expected ";"');
+  }
+
   function primary() {
     const token = next();
     if (token.type === 'number') {
@@ -180,7 +208,7 @@ export function compile(source) {
     if (token.type !== 'word') fail(`unexpected "${token.text}"`, token);
     const id = token.text;
     if (id === 'Serial') return serial(token);
-    if (id === 'WiFi' || id === 'http') fail('Wi-Fi arrives with Network mode', token);
+    if (Object.hasOwn(OBJECTS, id)) return library(id, token);
     if (Object.hasOwn(CONSTANTS, id)) return { js: String(CONSTANTS[id]), type: 'int' };
     if (id === 'String' && peek().text === '(') {
       const list = args();
@@ -331,6 +359,7 @@ export function compile(source) {
     if (peek().type === 'end') fail('a "}" is missing');
     if (peek().text === '{') return block();
     if (accept(';')) return '';
+    if (DECLARATIONS.has(peek().text)) { skipObject(); return ''; }
     if (startsType()) return declaration();
     if (accept('if')) {
       const test = condition();
@@ -411,6 +440,7 @@ export function compile(source) {
 
   let out = '';
   while (peek().type !== 'end') {
+    if (DECLARATIONS.has(peek().text)) { skipObject(); continue; }
     const start = at;
     const { type } = parseType();
     if (peek(1).text !== '(') {

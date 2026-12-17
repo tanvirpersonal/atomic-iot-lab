@@ -11,7 +11,7 @@ Run locally: `python3 -m http.server` then open http://localhost:8000
 - [x] **3. Diagram** - `diagram.html`: 2D circuit page with netlist checks; wires also drawn on the 3D rover
 - [x] **4. Driving** - `simulation/PhysicsEngine.js`: differential drive, rock climb/block; manual drive pad
 - [x] **5. Run mode** - `firmware/`: Arduino-style C++ subset, Serial, GPIO view, ultrasonic sensor
-- [ ] **6. Network mode** - `simulation/WifiSimulator.js`: RSSI, antenna gain, packets, cloud panel
+- [x] **6. Network mode** - `simulation/WifiSimulator.js`, `scene/WifiBooth.js`: RSSI, antenna gain, packets, cloud panel
 - [ ] **7. Sensors and presets** - HC-SR04, servo, DHT22, OLED, three starter sketches
 
 ## Data flow

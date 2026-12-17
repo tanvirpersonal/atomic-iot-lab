@@ -17,7 +17,74 @@ void motorPins() {
 }
 `;
 
+const WIFI = `#include <WiFi.h>
+#include <HTTPClient.h>
+`;
+
+const CONNECT = `  WiFi.begin("AtomicBooth_AP", "atomic123");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(200);
+    Serial.print(".");
+  }
+  Serial.println(" connected, " + String(WiFi.RSSI()) + " dBm");
+`;
+
 export const PRESETS = {
+  telemetry: {
+    label: 'Drive and Wi-Fi telemetry',
+    code: `${WIFI}
+${MOTORS}
+HTTPClient http;
+unsigned long lastSend = 0;
+
+void setup() {
+  Serial.begin(115200);
+  motorPins();
+${CONNECT}}
+
+void loop() {
+  // Drive a wide circle and report once a second without stopping.
+  motors(200, 140);
+  if (millis() - lastSend > 1000) {
+    lastSend = millis();
+    http.begin("http://cloud.atomic/telemetry");
+    int code = http.POST("{\\"rssi\\":" + String(WiFi.RSSI()) + "}");
+    Serial.println("POST " + String(code));
+    http.end();
+  }
+  delay(20);
+}
+`,
+  },
+  cloud: {
+    label: 'Cloud remote control',
+    code: `${WIFI}
+${MOTORS}
+HTTPClient http;
+
+void setup() {
+  Serial.begin(115200);
+  motorPins();
+${CONNECT}}
+
+void loop() {
+  http.begin("http://cloud.atomic/shadow");
+  if (http.GET() == 200) {
+    String cmd = http.getString();
+    if (cmd == "forward") motors(200, 200);
+    else if (cmd == "back") motors(-200, -200);
+    else if (cmd == "left") motors(-160, 160);
+    else if (cmd == "right") motors(160, -160);
+    else motors(0, 0);
+  } else {
+    motors(0, 0);  // no link: stop safely
+    Serial.println("No link");
+  }
+  http.end();
+  delay(150);
+}
+`,
+  },
   square: {
     label: 'Drive a square',
     code: `${MOTORS}

@@ -11,6 +11,8 @@ import { WIRES_KEY, saveList } from './store.js';
 import { Esp32Runtime } from './firmware/Esp32Runtime.js';
 import { PRESETS } from './firmware/presets.js';
 import { sonarDistance } from './firmware/sonar.js';
+import { BOOTH, Cloud, signal } from './simulation/WifiSimulator.js';
+import { WifiBooth } from './scene/WifiBooth.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -102,7 +104,7 @@ $('openDiagram').addEventListener('click', () => { location.href = 'diagram.html
 // The back button can restore a stale page after wiring in the diagram.
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
-const TITLES = { explore: 'Drive', build: 'Parts', run: 'Firmware' };
+const TITLES = { explore: 'Drive', build: 'Parts', run: 'Firmware', network: 'Network and cloud' };
 
 function setMode(mode) {
   state.mode = mode;
@@ -120,6 +122,8 @@ function setMode(mode) {
     sceneManager.setView('close');
   }
   if (mode !== 'explore') setPanel(true);
+  booth.coverage.visible = mode === 'network';
+  if (mode === 'network') sceneManager.setView('iso');
   renderBuild();
 }
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -174,12 +178,58 @@ assembly.onChange(() => {
 });
 
 // Firmware
+let cloud;
 const runtime = new Esp32Runtime((pin, triggered) => {
   const { sonar } = circuit.io;
   if (!sonar || sonar.echo !== pin || !triggered.delete(sonar.trig)) return 0;
   const metres = sonarDistance(physics, terrain);
   return metres === null ? 0 : metres * 100 * 58;
+}, { link: () => currentLink(), cloud: (cloud = new Cloud()) });
+
+// Wi-Fi
+const booth = new WifiBooth(sceneManager.scene);
+function currentLink() {
+  const rover = assembly.root.position;
+  return signal(Math.hypot(rover.x - BOOTH.x, rover.z - BOOTH.z), Boolean(circuit.io.antenna));
+}
+document.querySelectorAll('[data-command]').forEach((button) => {
+  button.addEventListener('click', () => cloud.command(button.dataset.command));
 });
+$('startCloud').addEventListener('click', () => {
+  $('preset').value = 'cloud';
+  $('preset').dispatchEvent(new Event('change'));
+  $('runSketch').click();
+});
+
+const antennaTip = new THREE.Vector3();
+let networkText = '';
+let logVersion = -1;
+function updateNetwork(dt) {
+  const link = currentLink();
+  booth.setRange(link.range);
+  if (cloud.packets.length) {
+    antennaTip.set(0.72, 1.8, -1.14);
+    assembly.root.localToWorld(antennaTip);
+    cloud.packets.splice(0).forEach((packet) => booth.launch(packet, antennaTip));
+  }
+  booth.update(dt);
+  if (state.mode !== 'network') return;
+
+  const status = runtime.wifi ? (runtime.WiFi_status() === 3 ? 'connected' : 'connecting…') : 'not started';
+  const text = `Wi-Fi: ${status}\n${link.distance.toFixed(1)} m of ${link.range} m range\n` +
+    (link.connected ? `${link.rssi} dBm, ${link.latency} ms, ${Math.round(link.loss * 100)}% loss` : 'Out of range');
+  if (text !== networkText) {
+    networkText = $('linkInfo').textContent = text;
+    $('linkBar').value = link.connected ? link.rssi : -90;
+    $('startCloud').hidden = runtime.running;
+  }
+  if (cloud.version !== logVersion) {
+    logVersion = cloud.version;
+    $('cloudStats').textContent = `desired: ${cloud.desired}\npackets: ${cloud.sent}, lost: ${cloud.lost}`;
+    $('cloudLog').textContent = cloud.log.join('\n');
+    document.querySelectorAll('[data-command]').forEach((b) => b.classList.toggle('active', b.dataset.command === cloud.desired));
+  }
+}
 
 const CODE_KEY = 'atomic-iot-lab.code';
 for (const [key, { label }] of Object.entries(PRESETS)) $('preset').add(new Option(label, key));
@@ -303,6 +353,7 @@ sceneManager.onUpdate((dt) => {
     if (wheel) wheel.userData.spin.rotation.x += (speed / WHEEL_RADIUS) * dt;
   }
   placeRover();
+  updateNetwork(dt);
 
   const problem = driveProblem();
   const idle = runtime.running ? 'Your sketch is driving. Stop it in the Run tab.' : 'Hold the arrows or WASD to drive.';
