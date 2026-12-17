@@ -68,6 +68,8 @@ export class TerrainManager {
     this.scene = scene;
     this.rocks = [];
     this.grid = new Map();
+    this.structures = []; // obstacles from the 3D Builder
+    this.naturalCount = 0;
 
     // Gentle large-scale colour variation hides the repeating texture.
     const plane = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, 64, 64).rotateX(-Math.PI / 2);
@@ -176,12 +178,26 @@ export class TerrainManager {
       this.addObstacle(rock);
     }
 
-    FIXTURES.forEach((fixture) => this.addObstacle(fixture));
+    this.naturalCount = this.rocks.length;
+    this.addFixed();
     for (const mesh of [this.boulders, this.pebbles]) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
+  }
+
+  addFixed() {
+    for (const obstacle of [...FIXTURES, ...this.structures]) this.addObstacle(obstacle);
+  }
+
+  setStructures(list) {
+    this.structures = list;
+    const natural = this.rocks.slice(0, this.naturalCount);
+    this.rocks = [];
+    this.grid.clear();
+    natural.forEach((rock) => this.addObstacle(rock));
+    this.addFixed();
   }
 
   addObstacle(obstacle) {

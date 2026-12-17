@@ -52,6 +52,11 @@
       <p id="probe" class="readout">Tap the ground to probe it.</p>
     </div>
     <div class="panel-body" data-panel="build" hidden>
+      <div class="pair" role="group" aria-label="Build tool">
+        <button id="toolRover" class="active">Rover parts</button>
+        <button id="toolBuilder">3D Builder</button>
+      </div>
+      <div id="roverTool">
       <p class="readout" id="buildHint"></p>
       <div id="tray" class="tray"></div>
       <div id="selection" class="selection" hidden>
@@ -61,6 +66,24 @@
       <div class="pair">
         <button id="assembleAll">Assemble all</button>
         <button id="clearBuild">Strip chassis</button>
+      </div>
+      </div>
+      <div id="builderTool" hidden>
+        <p class="readout" id="builderHint"></p>
+        <div id="shapeList" class="tray"></div>
+        <div id="inspector" hidden>
+          <label>Material <select id="material"></select></label>
+          <label>Colour <input id="color" type="color"></label>
+          <div id="fields"></div>
+          <div class="pair">
+            <button id="duplicate">Duplicate</button>
+            <button id="deleteShape">Delete</button>
+          </div>
+        </div>
+        <div class="pair">
+          <button id="undo">↶ Undo</button>
+          <button id="clearShapes">Delete all</button>
+        </div>
       </div>
     </div>
     <div class="panel-body" data-panel="network" hidden>

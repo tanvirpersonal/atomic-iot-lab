@@ -14,6 +14,7 @@ import { sonarDistance } from './firmware/sonar.js';
 import { drawOled } from './firmware/oled.js';
 import { BOOTH, Cloud, signal } from './simulation/WifiSimulator.js';
 import { WifiBooth } from './scene/WifiBooth.js';
+import { setupBuilder } from './builder/ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,6 +24,7 @@ const sceneManager = new SceneManager($('viewport'));
 const terrain = new TerrainManager(sceneManager.scene, state);
 const assembly = new AssemblySystem(sceneManager.scene);
 sceneManager.onUpdate((dt) => assembly.update(dt));
+const builderTool = setupBuilder(sceneManager, terrain);
 const wiring = new WiringSystem(assembly); // draws the saved wires on the rover
 
 // HUD
@@ -107,6 +109,25 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 const TITLES = { explore: 'Drive', build: 'Parts', run: 'Firmware', network: 'Network and cloud' };
 
+let buildTool = 'rover';
+function setBuildTool(tool) {
+  buildTool = tool;
+  const builder = state.mode === 'build' && tool === 'builder';
+  $('toolRover').classList.toggle('active', tool === 'rover');
+  $('toolBuilder').classList.toggle('active', tool === 'builder');
+  $('roverTool').hidden = tool !== 'rover';
+  $('builderTool').hidden = tool !== 'builder';
+  builderTool.setActive(builder);
+  if (builder) {
+    state.selection = null;
+    assembly.select(null);
+    renderBuild();
+    sceneManager.setView('iso');
+  }
+}
+$('toolRover').addEventListener('click', () => { setBuildTool('rover'); sceneManager.setView('close'); });
+$('toolBuilder').addEventListener('click', () => setBuildTool('builder'));
+
 function setMode(mode) {
   state.mode = mode;
   state.selection = null;
@@ -126,6 +147,7 @@ function setMode(mode) {
   booth.coverage.visible = mode === 'network';
   if (mode === 'network') sceneManager.setView('iso');
   renderBuild();
+  setBuildTool(buildTool);
 }
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
@@ -160,6 +182,7 @@ canvas.addEventListener('pointerup', (e) => {
 });
 
 function buildTap(e) {
+  if (builderTool.active) return; // the 3D Builder handles its own taps
   if (assembly.selected) {
     const socket = assembly.socketAt(e.clientX, e.clientY, sceneManager.camera, canvas.getBoundingClientRect());
     if (socket) assembly.mount(socket);

@@ -1,0 +1,230 @@
+/** The 3D Builder: a list of shapes the user creates, edits and drags around. */
+import * as THREE from 'three';
+import { loadList, saveList } from '../store.js';
+import { MATERIALS, SHAPES, makeGeometry, makeMaterial } from './shapes.js';
+
+const STORAGE_KEY = 'atomic-iot-lab.structures';
+export const LIMIT = 150;
+const snap = (value) => Math.round(value * 10) / 10;
+const clamp = (value, low, high, fallback) => (Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback);
+
+/** Range of every adjustable number. */
+export const FIELDS = {
+  w: { label: 'Width', min: 0.1, max: 6, step: 0.05 },
+  h: { label: 'Height', min: 0.05, max: 4, step: 0.05 },
+  d: { label: 'Depth', min: 0.1, max: 6, step: 0.05 },
+  ry: { label: 'Turn °', min: 0, max: 360, step: 5 },
+  rx: { label: 'Tilt °', min: -90, max: 90, step: 5 },
+  lift: { label: 'Lift', min: 0, max: 5, step: 0.05 },
+  round: { label: 'Round edges', min: 0, max: 1, step: 0.05 },
+  taper: { label: 'Taper', min: 0, max: 0.95, step: 0.05 },
+};
+
+function valid(item) {
+  if (!item || !['box', 'cylinder', 'tube', 'sphere', 'cone', 'wedge'].includes(item.type) || !Object.hasOwn(MATERIALS, item.material)) return null;
+  const clean = { type: item.type, material: item.material, color: /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : MATERIALS[item.material].color };
+  for (const [key, { min, max }] of Object.entries(FIELDS)) clean[key] = clamp(item[key], min, max, key === 'w' || key === 'h' || key === 'd' ? 1 : 0);
+  for (const key of ['x', 'z']) clean[key] = clamp(item[key], -39, 39, 0);
+  clean.base = clamp(item.base, 0, 20, 0);
+  return clean;
+}
+
+export class Builder {
+  constructor(scene) {
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x22d3ee, depthTest: false }));
+    this.outline.renderOrder = 20;
+    this.outline.raycast = () => {};
+    this.items = [];
+    this.meshes = [];
+    this.selected = -1;
+    this.history = [];
+    this.listeners = [];
+    this.restore(JSON.stringify(loadList(STORAGE_KEY)));
+    this.saved = JSON.stringify(this.items);
+  }
+
+  onChange(fn) {
+    this.listeners.push(fn);
+  }
+
+  get item() {
+    return this.items[this.selected] ?? null;
+  }
+
+  restore(json) {
+    this.items = JSON.parse(json).map(valid).filter(Boolean).slice(0, LIMIT);
+    this.rebuild(); // the selection is kept if that shape still exists
+  }
+
+  rebuild() {
+    for (const mesh of this.meshes) this.dispose(mesh);
+    this.outline.removeFromParent();
+    this.meshes = this.items.map((_, i) => this.createMesh(i));
+    this.select(this.selected);
+  }
+
+  createMesh(index) {
+    const mesh = new THREE.Mesh();
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData.index = index;
+    this.group.add(mesh);
+    this.shape(mesh, this.items[index]);
+    return mesh;
+  }
+
+  dispose(mesh) {
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    this.group.remove(mesh);
+  }
+
+  /** Apply an item's size, look and position to its mesh. */
+  shape(mesh, item) {
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    mesh.geometry = makeGeometry(item);
+    mesh.material = makeMaterial(item);
+    this.position(mesh, item);
+  }
+
+  position(mesh, item) {
+    mesh.rotation.set(THREE.MathUtils.degToRad(item.rx), THREE.MathUtils.degToRad(item.ry), 0, 'YXZ');
+    // Keep a tilted shape's lowest point on its support.
+    const tilt = THREE.MathUtils.degToRad(Math.abs(item.rx));
+    const halfHeight = (Math.cos(tilt) * item.h + Math.sin(tilt) * item.d) / 2;
+    mesh.position.set(item.x, item.base + item.lift + halfHeight, item.z);
+  }
+
+  select(index) {
+    this.selected = this.meshes[index] ? index : -1;
+    this.outline.removeFromParent();
+    this.outline.geometry.dispose();
+    if (this.selected < 0) return;
+    this.outline.geometry = new THREE.EdgesGeometry(this.meshes[this.selected].geometry, 25);
+    this.meshes[this.selected].add(this.outline);
+  }
+
+  /** Save, and remember the previous state for Undo. */
+  commit() {
+    const now = JSON.stringify(this.items);
+    if (now !== this.saved) {
+      this.history.push(this.saved);
+      if (this.history.length > 60) this.history.shift();
+      this.saved = now;
+      saveList(STORAGE_KEY, this.items);
+    }
+    this.listeners.forEach((fn) => fn());
+  }
+
+  undo() {
+    const previous = this.history.pop();
+    if (previous === undefined) return;
+    this.restore(previous);
+    this.saved = previous;
+    saveList(STORAGE_KEY, this.items);
+    this.listeners.forEach((fn) => fn());
+  }
+
+  /** Height of whatever lies under (x, z), ignoring one item. */
+  support(x, z, ignore) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 30, z), new THREE.Vector3(0, -1, 0));
+    this.group.updateMatrixWorld(true);
+    const hit = ray.intersectObjects(this.meshes.filter((mesh) => mesh !== ignore), false)[0];
+    return hit ? snap(hit.point.y * 2) / 2 : 0;
+  }
+
+  add(kind, x, z) {
+    if (this.items.length >= LIMIT) return false;
+    const [w, h, d] = SHAPES[kind].size;
+    const material = kind === 'wall' ? 'brick' : 'cardboard';
+    const item = valid({
+      type: SHAPES[kind].type ?? kind, material, color: MATERIALS[material].color,
+      w, h, d, x: snap(x), z: snap(z), ry: 0, rx: 0, lift: 0, round: kind === 'tube' ? 0.2 : 0, taper: 0,
+      base: this.support(x, z),
+    });
+    this.items.push(item);
+    this.meshes.push(this.createMesh(this.items.length - 1));
+    this.select(this.items.length - 1);
+    this.commit();
+    return true;
+  }
+
+  /** Live edit while a slider moves. Call commit() when it is released. */
+  edit(changes) {
+    const item = this.item;
+    if (!item) return;
+    Object.assign(item, changes);
+    this.shape(this.meshes[this.selected], item);
+    this.select(this.selected);
+  }
+
+  setMaterial(material) {
+    this.edit({ material, color: MATERIALS[material].color });
+    this.commit();
+  }
+
+  moveTo(x, z) {
+    const item = this.item;
+    if (!item) return;
+    const mesh = this.meshes[this.selected];
+    Object.assign(item, { x: clamp(snap(x), -39, 39, 0), z: clamp(snap(z), -39, 39, 0) });
+    item.base = this.support(item.x, item.z, mesh);
+    this.position(mesh, item);
+  }
+
+  duplicate() {
+    if (!this.item || this.items.length >= LIMIT) return;
+    const copy = { ...this.item, x: clamp(snap(this.item.x + this.item.w + 0.1), -39, 39, 0) };
+    this.items.push(copy);
+    this.meshes.push(this.createMesh(this.items.length - 1));
+    this.select(this.items.length - 1);
+    this.commit();
+  }
+
+  remove() {
+    if (!this.item) return;
+    this.items.splice(this.selected, 1);
+    this.selected = -1;
+    this.rebuild();
+    this.commit();
+  }
+
+  clear() {
+    this.items = [];
+    this.selected = -1;
+    this.rebuild();
+    this.commit();
+  }
+
+  pick(raycaster) {
+    return raycaster.intersectObjects(this.meshes, false)[0] ?? null;
+  }
+
+  /** Circles that stop the rover and reflect the ultrasonic beam. */
+  obstacles() {
+    const circles = [];
+    for (const item of this.items) {
+      const bottom = item.base + item.lift;
+      const top = bottom + item.h;
+      if (top <= 0.22 || bottom >= 1.1) continue; // low enough to drive over, or overhead
+      const nx = Math.max(1, Math.ceil(item.w / 0.5));
+      const nz = Math.max(1, Math.ceil(item.d / 0.5));
+      const radius = Math.min(0.5, Math.hypot(item.w / nx, item.d / nz) * 0.45);
+      const angle = THREE.MathUtils.degToRad(item.ry);
+      for (let i = 0; i < nx; i++) {
+        for (let j = 0; j < nz; j++) {
+          const u = ((i + 0.5) / nx - 0.5) * item.w;
+          const v = ((j + 0.5) / nz - 0.5) * item.d;
+          circles.push({
+            x: item.x + u * Math.cos(angle) + v * Math.sin(angle),
+            z: item.z - u * Math.sin(angle) + v * Math.cos(angle),
+            radius, height: top, climbable: false,
+          });
+        }
+      }
+    }
+    return circles;
+  }
+}
