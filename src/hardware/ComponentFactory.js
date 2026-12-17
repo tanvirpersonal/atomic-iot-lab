@@ -223,11 +223,11 @@ function oled() {
   const group = part();
   box(group, 0.62, 0.46, 0.04, mat(0x1e3a8a, 0.5), 0, 0.31, 0);
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 64;
+  canvas.width = 256;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#04070c';
-  ctx.fillRect(0, 0, 128, 64);
+  ctx.fillRect(0, 0, 256, 128);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const screen = add(group, new THREE.PlaneGeometry(0.54, 0.27), new THREE.MeshBasicMaterial({ map: texture }), 0, 0.29, -0.022);

@@ -91,6 +91,15 @@
         <pre id="serial" class="serial"></pre>
       </label>
       <div id="gpio" class="gpio"></div>
+      <label>OLED screen
+        <canvas id="oledView" class="oled" width="256" height="128"></canvas>
+      </label>
+      <label>Room temperature <output id="tempOut">28 °C</output>
+        <input id="temp" type="range" min="0" max="50" value="28">
+      </label>
+      <label>Humidity <output id="humOut">65 %</output>
+        <input id="hum" type="range" min="10" max="99" value="65">
+      </label>
     </div>
   </aside>
 

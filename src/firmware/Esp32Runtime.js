@@ -8,7 +8,9 @@ const SERIAL_LIMIT = 4000;
 
 export class Esp32Runtime {
   /** `measureEcho(pin, trigger)` returns a pulse length in microseconds, or 0. */
-  constructor(measureEcho, network = null) {
+  constructor(measureEcho, network = null, board = null) {
+    this.board = board; // { io(), climate() }: what is wired, and the room
+    this.screenVersion = 0;
     this.measureEcho = measureEcho;
     this.network = network; // { link(), cloud }
     this.serial = '';
@@ -47,6 +49,14 @@ export class Esp32Runtime {
     this.budget = BUDGET;
     this.wifi = null; // { ssid, readyAt } after WiFi.begin()
     this.response = '';
+    this.servoPin = null;
+    this.servoAngle = 90;
+    this.dhtPin = null;
+    this.dhtReady = false;
+    this.i2c = { sda: 21, scl: 22 };
+    this.draft = { items: [], x: 0, y: 0, size: 1 };
+    this.screen = [];
+    this.screenVersion++;
   }
 
   fail(error) {
@@ -107,6 +117,46 @@ export class Esp32Runtime {
     const shown = this.baud === 115200 ? text : text.replace(/[^\n]/g, '?');
     this.serial = (this.serial + shown).slice(-SERIAL_LIMIT);
   }
+  // Servo, DHT22 and OLED. Each works only if the wiring matches the pins in the code.
+  servo_attach(pin) { this.servoPin = pin; }
+  servo_write(angle) {
+    if (this.servoPin !== null && this.servoPin === this.board.io().servo) this.servoAngle = this.constrain(angle, 0, 180);
+  }
+  servo_read() { return this.servoAngle; }
+  dht_pin(pin) { this.dhtPin = pin; }
+  dht_begin() { this.dhtReady = true; }
+  dhtValue(key) {
+    const ok = this.dhtReady && this.dhtPin !== null && this.dhtPin === this.board.io().dht;
+    return ok ? this.board.climate()[key] : NaN;
+  }
+  dht_readTemperature() { return this.dhtValue('temperature'); }
+  dht_readHumidity() { return this.dhtValue('humidity'); }
+  isnan(value) { return Number.isNaN(value); }
+  Wire_begin(sda = 21, scl = 22) { this.i2c = { sda, scl }; }
+  oledWired() {
+    const { oled } = this.board.io();
+    return Boolean(oled) && oled.sda === this.i2c.sda && oled.scl === this.i2c.scl;
+  }
+  display_begin() { return this.oledWired(); }
+  display_clearDisplay() { Object.assign(this.draft, { items: [], x: 0, y: 0 }); }
+  display_setCursor(x, y) { Object.assign(this.draft, { x, y }); }
+  display_setTextSize(size) { this.draft.size = this.constrain(size, 1, 4); }
+  display_setTextColor() {}
+  display_print(text) {
+    const d = this.draft;
+    text.split('\n').forEach((line, i) => {
+      if (i) { d.x = 0; d.y += 8 * d.size; }
+      if (line && d.items.length < 64 && d.y < 64) d.items.push({ text: line.slice(0, 32), x: d.x, y: d.y, size: d.size });
+      d.x += line.length * 6 * d.size;
+    });
+  }
+  display_println(text = '') { this.display_print(`${text}\n`); }
+  display_display() {
+    if (!this.oledWired()) return;
+    this.screen = this.draft.items.map((item) => ({ ...item }));
+    this.screenVersion++;
+  }
+
   // Wi-Fi, HTTP and MQTT.
   WiFi_begin(ssid) {
     this.wifi = { ssid, readyAt: this.now + 1200 };

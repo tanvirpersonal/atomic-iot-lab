@@ -12,7 +12,17 @@ Run locally: `python3 -m http.server` then open http://localhost:8000
 - [x] **4. Driving** - `simulation/PhysicsEngine.js`: differential drive, rock climb/block; manual drive pad
 - [x] **5. Run mode** - `firmware/`: Arduino-style C++ subset, Serial, GPIO view, ultrasonic sensor
 - [x] **6. Network mode** - `simulation/WifiSimulator.js`, `scene/WifiBooth.js`: RSSI, antenna gain, packets, cloud panel
-- [ ] **7. Sensors and presets** - HC-SR04, servo, DHT22, OLED, three starter sketches
+- [x] **7. Sensors and presets** - HC-SR04, servo, DHT22, OLED and starter sketches
+
+## Use
+1. Drive tab: **Quick setup** builds and wires the rover.
+2. Drive with the arrows or WASD, or open **Run** and start an example.
+3. **Network** shows signal strength and controls the rover through the virtual cloud.
+
+## Firmware support
+A subset of Arduino C++: numbers, `String`, one-dimensional arrays, `if`, loops and functions.
+No classes, structs or pointers. Library calls are simplified versions: `Serial`, `WiFi`, `http`, `mqtt`,
+`Servo servo`, `DHT dht`, `Adafruit_SSD1306 display` (text only). Nothing is sent to the real internet.
 
 ## Data flow
 Assembly -> parts list -> wiring netlist -> firmware GPIO -> motor voltage -> physics -> sensors/Wi-Fi -> firmware

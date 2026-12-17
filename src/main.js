@@ -11,6 +11,7 @@ import { WIRES_KEY, saveList } from './store.js';
 import { Esp32Runtime } from './firmware/Esp32Runtime.js';
 import { PRESETS } from './firmware/presets.js';
 import { sonarDistance } from './firmware/sonar.js';
+import { drawOled } from './firmware/oled.js';
 import { BOOTH, Cloud, signal } from './simulation/WifiSimulator.js';
 import { WifiBooth } from './scene/WifiBooth.js';
 
@@ -184,7 +185,28 @@ const runtime = new Esp32Runtime((pin, triggered) => {
   if (!sonar || sonar.echo !== pin || !triggered.delete(sonar.trig)) return 0;
   const metres = sonarDistance(physics, terrain);
   return metres === null ? 0 : metres * 100 * 58;
-}, { link: () => currentLink(), cloud: (cloud = new Cloud()) });
+}, { link: () => currentLink(), cloud: (cloud = new Cloud()) }, {
+  io: () => circuit.io,
+  climate: () => ({ temperature: Number($('temp').value), humidity: Number($('hum').value) }),
+});
+$('temp').addEventListener('input', (e) => { $('tempOut').value = `${e.target.value} °C`; });
+$('hum').addEventListener('input', (e) => { $('humOut').value = `${e.target.value} %`; });
+
+let drawn = '';
+let oledMesh = null;
+function updateDevices() {
+  const horn = assembly.mounted.get('servo')?.userData.horn;
+  if (horn) horn.rotation.y = THREE.MathUtils.degToRad(runtime.servoAngle - 90);
+  const oled = assembly.mounted.get('oled') ?? null;
+  const key = `${runtime.screenVersion}`;
+  if (key === drawn && oled === oledMesh) return;
+  drawn = key;
+  oledMesh = oled;
+  drawOled($('oledView'), runtime.screen);
+  if (!oled) return;
+  drawOled(oled.userData.screen.canvas, runtime.screen);
+  oled.userData.screen.texture.needsUpdate = true;
+}
 
 // Wi-Fi
 const booth = new WifiBooth(sceneManager.scene);
@@ -339,6 +361,7 @@ sceneManager.onUpdate((dt) => {
   runtime.step(dt);
   if (wasRunning && !runtime.running) showRun(runtime.error || 'Stopped.');
   updateMonitors();
+  updateDevices();
   const driving = state.mode !== 'build';
   const { motors } = circuit.io;
   // A motor with no wheel on it cannot push the rover.

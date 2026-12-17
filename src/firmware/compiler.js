@@ -5,13 +5,13 @@
  */
 const TYPES = new Set(['void', 'int', 'long', 'short', 'float', 'double', 'bool', 'boolean', 'byte', 'char', 'String',
   'unsigned', 'signed', 'uint8_t', 'uint16_t', 'uint32_t', 'int8_t', 'int16_t', 'int32_t', 'size_t']);
-const CONSTANTS = { HIGH: 1, LOW: 0, WL_IDLE_STATUS: 0, WL_NO_SSID_AVAIL: 1, WL_CONNECTED: 3, WL_DISCONNECTED: 6, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: 2, true: 1, false: 0 };
+const CONSTANTS = { HIGH: 1, LOW: 0, SSD1306_SWITCHCAPVCC: 2, SSD1306_WHITE: 1, WL_IDLE_STATUS: 0, WL_NO_SSID_AVAIL: 1, WL_CONNECTED: 3, WL_DISCONNECTED: 6, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: 2, true: 1, false: 0 };
 /** name: [minimum args, maximum args, result type] */
 const BUILTINS = {
   pinMode: [2, 2, 'void'], digitalWrite: [2, 2, 'void'], digitalRead: [1, 1, 'int'], analogWrite: [2, 2, 'void'],
   analogRead: [1, 1, 'int'], millis: [0, 0, 'int'], micros: [0, 0, 'int'], pulseIn: [2, 3, 'int'],
   map: [5, 5, 'int'], constrain: [3, 3, 'num'], min: [2, 2, 'num'], max: [2, 2, 'num'], abs: [1, 1, 'num'],
-  random: [1, 2, 'int'], randomSeed: [1, 1, 'void'], delay: [1, 1, 'void'], delayMicroseconds: [1, 1, 'void'],
+  isnan: [1, 1, 'bool'], random: [1, 2, 'int'], randomSeed: [1, 1, 'void'], delay: [1, 1, 'void'], delayMicroseconds: [1, 1, 'void'],
 };
 /** Library objects. method: [argument types, result type, waits for the network] */
 const OBJECTS = {
@@ -22,7 +22,18 @@ const OBJECTS = {
   },
   mqtt: { setServer: [['String', 'int'], 'void'], connect: [['String'], 'bool'], publish: [['String', 'String'], 'bool', true] },
 };
-const DECLARATIONS = new Set(['HTTPClient', 'WiFiClient', 'PubSubClient']);
+Object.assign(OBJECTS, {
+  Wire: { begin: [['int?', 'int?'], 'void'] },
+  servo: { attach: [['int'], 'void'], write: [['int'], 'void'], read: [[], 'int'] },
+  dht: { begin: [[], 'void'], readTemperature: [[], 'float'], readHumidity: [[], 'float'] },
+  display: {
+    begin: [['int?', 'int?'], 'bool'], clearDisplay: [[], 'void'], display: [[], 'void'], setCursor: [['int', 'int'], 'void'],
+    setTextSize: [['int'], 'void'], setTextColor: [['int'], 'void'], print: [['String'], 'void'], println: [['String?'], 'void'],
+  },
+});
+/** Library types whose declarations are accepted. The listed ones must use that object name. */
+const DECLARATIONS = new Set(['HTTPClient', 'WiFiClient', 'PubSubClient', 'Servo', 'DHT', 'Adafruit_SSD1306']);
+const FIXED_NAMES = { Servo: 'servo', DHT: 'dht', Adafruit_SSD1306: 'display' };
 const BINARY = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '%']];
 const ASSIGN = new Set(['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=']);
 
@@ -48,7 +59,7 @@ function tokenize(source) {
     else if (directive) {
       const define = /^#\s*define\s+([A-Za-z_]\w*)\s+(.+?)\s*(\/\/.*)?$/.exec(text);
       if (define) defines.set(define[1], tokenize(define[2]).slice(0, -1));
-      else if (!/^#\s*include\s*[<"](Arduino|WiFi|HTTPClient|PubSubClient)\.h/.test(text)) throw new SketchError(`not supported: ${text}`, line);
+      else if (!/^#\s*include\s*[<"](Arduino|WiFi|HTTPClient|PubSubClient|Wire|Adafruit_GFX|Adafruit_SSD1306|DHT|ESP32Servo|Servo)\.h/.test(text)) throw new SketchError(`not supported: ${text}`, line);
     } else if (word && defines.has(word)) tokens.push(...defines.get(word).map((t) => ({ ...t, line })));
     else {
       const type = string ? 'string' : char ? 'char' : number ? 'number' : word ? 'word' : punct ? 'punct' : '';
@@ -172,9 +183,19 @@ export function compile(source) {
     return { js: waits ? `(yield* ${js})` : js, type };
   }
 
-  // "HTTPClient http;" and similar need no code here.
+  // "HTTPClient http;" needs no code. "DHT dht(4, DHT22);" records its pin.
   function skipObject() {
+    const type = next().text;
+    const wanted = FIXED_NAMES[type];
+    if (wanted && peek().text !== wanted) fail(`name the ${type} object "${wanted}"`);
+    let code = '';
+    if (type === 'DHT') {
+      name();
+      expect('(');
+      code = `$r.dht_pin(${coerce(assignment(), 'int')});`;
+    }
     while (next().text !== ';') if (peek().type === 'end') fail('expected ";"');
+    return code;
   }
 
   function primary() {
@@ -359,7 +380,7 @@ export function compile(source) {
     if (peek().type === 'end') fail('a "}" is missing');
     if (peek().text === '{') return block();
     if (accept(';')) return '';
-    if (DECLARATIONS.has(peek().text)) { skipObject(); return ''; }
+    if (DECLARATIONS.has(peek().text)) return skipObject();
     if (startsType()) return declaration();
     if (accept('if')) {
       const test = condition();
@@ -440,7 +461,7 @@ export function compile(source) {
 
   let out = '';
   while (peek().type !== 'end') {
-    if (DECLARATIONS.has(peek().text)) { skipObject(); continue; }
+    if (DECLARATIONS.has(peek().text)) { out += skipObject(); continue; }
     const start = at;
     const { type } = parseType();
     if (peek(1).text !== '(') {

@@ -162,6 +162,50 @@ void loop() {
 }
 `,
   },
+  sensors: {
+    label: 'Sensors, OLED and servo',
+    code: `#include <Wire.h>
+#include <Adafruit_SSD1306.h>
+#include <DHT.h>
+#include <ESP32Servo.h>
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+DHT dht(4, DHT22);
+Servo servo;
+
+int angle = 0;
+int turn = 30;
+
+void setup() {
+  Serial.begin(115200);
+  dht.begin();
+  servo.attach(23);
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) Serial.println("OLED not found");
+  display.setTextColor(SSD1306_WHITE);
+}
+
+void loop() {
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  if (isnan(t)) Serial.println("DHT22 not found");
+  else Serial.println(String(t) + " C, " + String(h) + " %");
+
+  display.clearDisplay();
+  display.setCursor(0, 0);
+  display.setTextSize(2);
+  display.println(String(t) + " C");
+  display.println(String(h) + " %");
+  display.setTextSize(1);
+  display.println("Servo " + String(angle));
+  display.display();
+
+  servo.write(angle);
+  angle += turn;
+  if (angle >= 180 || angle <= 0) turn = -turn;
+  delay(500);
+}
+`,
+  },
   blink: {
     label: 'Blink the onboard LED',
     code: `const int LED = 2;
