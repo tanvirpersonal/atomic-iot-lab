@@ -5,6 +5,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { labelTexture } from '../scene/textures.js';
 
 const materials = new Map();
 function mat(color, roughness = 0.6, metalness = 0) {
@@ -24,6 +26,19 @@ function add(parent, geometry, material, x = 0, y = 0, z = 0) {
   return mesh;
 }
 const box = (p, w, h, d, m, x, y, z) => add(p, new THREE.BoxGeometry(w, h, d), m, x, y, z);
+/** A box with softened edges, which catches light like a moulded or routed part. */
+const rounded = (p, w, h, d, m, x, y, z) =>
+  add(p, new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.3), m, x, y, z);
+
+/** Printed text lying flat on top of something. */
+function decal(parent, lines, w, d, x, y, z, options) {
+  const material = new THREE.MeshBasicMaterial({
+    map: labelTexture(lines, { width: 256, height: Math.round((256 * d) / w), ...options }), transparent: true, depthWrite: false,
+  });
+  const mesh = add(parent, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), material, x, y, z);
+  mesh.castShadow = false;
+  return mesh;
+}
 const cylinder = (p, r, h, m, x, y, z, segments = 24) =>
   add(p, new THREE.CylinderGeometry(r, r, h, segments), m, x, y, z);
 
@@ -39,7 +54,8 @@ function bake(group) {
     if (meshes.length < 2) continue;
     const pieces = meshes.map((mesh) => {
       mesh.updateMatrix();
-      return mesh.geometry.clone().applyMatrix4(mesh.matrix);
+      const piece = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      return piece.applyMatrix4(mesh.matrix);
     });
     add(group, mergeGeometries(pieces), material);
     for (const piece of pieces) piece.dispose();
@@ -98,7 +114,7 @@ export const DECK_Y = 0.65;
 export function chassis() {
   const group = part();
   const board = new THREE.MeshStandardMaterial({ map: cardboardTexture(), roughness: 0.95 });
-  for (const y of [DECK_Y - 0.0125, DECK_Y - 0.0875]) box(group, 1.8, 0.025, 2.6, board, 0, y, 0);
+  for (const y of [DECK_Y - 0.0125, DECK_Y - 0.0875]) rounded(group, 1.8, 0.025, 2.6, board, 0, y, 0);
   const paper = mat(0x9a6f3f, 0.95);
   for (const z of [-1.28, 1.28]) add(group, flute(1.78, 0.05), paper, 0, DECK_Y - 0.05, z);
   for (const x of [-0.88, 0.88]) {
@@ -109,8 +125,10 @@ export function chassis() {
 
 function esp32() {
   const group = part();
-  box(group, 0.52, 0.04, 0.98, mat(0x10251c, 0.5), 0, 0.09, 0);
-  box(group, 0.3, 0.07, 0.34, METAL(), 0, 0.145, -0.2); // WROOM-32U can
+  rounded(group, 0.52, 0.04, 0.98, mat(0x10251c, 0.4), 0, 0.09, 0);
+  rounded(group, 0.3, 0.07, 0.34, METAL(), 0, 0.145, -0.2); // WROOM-32U can
+  decal(group, ['ESP32', 'WROOM-32U'], 0.28, 0.2, 0, 0.182, -0.2, { color: '#20252c', font: 46 });
+  decal(group, ['DevKit V1'], 0.3, 0.09, 0, 0.112, 0.27, { font: 44 });
   cylinder(group, 0.03, 0.03, GOLD(), 0.1, 0.19, -0.33); // U.FL socket
   box(group, 0.15, 0.07, 0.13, METAL(), 0, 0.14, 0.45); // USB
   for (const x of [-0.13, 0.13]) box(group, 0.08, 0.05, 0.08, BLACK(), x, 0.135, 0.38); // EN / BOOT
@@ -127,7 +145,8 @@ function esp32() {
 
 function l298n() {
   const group = part();
-  box(group, 0.86, 0.05, 0.8, mat(0xa3201d, 0.55), 0, 0.08, 0);
+  rounded(group, 0.86, 0.05, 0.8, mat(0xa3201d, 0.4), 0, 0.08, 0);
+  decal(group, ['L298N'], 0.3, 0.1, 0, 0.107, 0.2, { font: 72 });
   box(group, 0.34, 0.3, 0.2, BLACK(), 0, 0.26, -0.08); // heatsink
   for (let i = -3; i <= 3; i++) box(group, 0.02, 0.3, 0.1, BLACK(), i * 0.048, 0.26, 0.07);
   for (const x of [-0.24, 0.24]) cylinder(group, 0.06, 0.18, mat(0x334155, 0.3, 0.6), x, 0.19, 0.18);
@@ -145,7 +164,7 @@ function l298n() {
 function motor(side) {
   const group = part();
   const yellow = mat(0xf2c21b, 0.45);
-  box(group, 0.42, 0.24, 0.52, yellow, 0, -0.17, 0);
+  rounded(group, 0.42, 0.24, 0.52, yellow, 0, -0.17, 0);
   cylinder(group, 0.12, 0.34, METAL(), 0, -0.17, 0.4).rotation.x = Math.PI / 2;
   box(group, 0.24, 0.1, 0.2, yellow, 0, -0.05, 0);
   cylinder(group, 0.045, 0.34, mat(0xf4f4f5, 0.4), side * 0.34, -0.17, -0.1).rotation.z = Math.PI / 2;
@@ -223,7 +242,7 @@ function hcsr04() {
 function servo() {
   const group = part();
   const blue = mat(0x2563eb, 0.35);
-  box(group, 0.36, 0.24, 0.18, blue, 0, 0.12, 0);
+  rounded(group, 0.36, 0.24, 0.18, blue, 0, 0.12, 0);
   box(group, 0.5, 0.03, 0.18, blue, 0, 0.18, 0);
   cylinder(group, 0.07, 0.07, blue, 0.09, 0.27, 0);
   const horn = new THREE.Group();
@@ -238,7 +257,7 @@ function servo() {
 function dht22() {
   const group = part();
   const white = mat(0xe5e7eb, 0.6);
-  box(group, 0.24, 0.36, 0.12, white, 0, 0.26, 0);
+  rounded(group, 0.24, 0.36, 0.12, white, 0, 0.26, 0);
   for (let i = 0; i < 5; i++) box(group, 0.18, 0.025, 0.02, mat(0x64748b), 0, 0.18 + i * 0.055, 0.062);
   ['VCC', 'DATA', 'NC', 'GND'].forEach((name, i) => pin(group, name, -0.075 + i * 0.05, 0.09, 0));
   return group;

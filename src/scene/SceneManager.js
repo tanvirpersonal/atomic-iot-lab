@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { HORIZON, skyTexture } from './textures.js';
 
 const VIEWS = {
   iso: [11, 9, 11],
@@ -25,20 +25,21 @@ export class SceneManager {
     this.renderer = new THREE.WebGLRenderer({ antialias: !(touch && devicePixelRatio >= 2), powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x080d16);
-    this.scene.fog = new THREE.Fog(0x080d16, 52, 125);
+    const sky = skyTexture();
+    this.scene.background = sky;
+    this.scene.fog = new THREE.Fog(HORIZON, 45, 150);
 
-    // Soft reflections so metal parts do not render black.
+    // The sky also lights the scene and gives metal something to reflect.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.48;
+    this.scene.environment = pmrem.fromEquirectangular(sky).texture;
+    this.scene.environmentIntensity = 0.55;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 300);
@@ -57,20 +58,15 @@ export class SceneManager {
   }
 
   addLights() {
-    this.scene.add(new THREE.HemisphereLight(0xcfe7ff, 0x293344, 1.35));
-    const fill = new THREE.DirectionalLight(0x68aaff, 0.72);
-    fill.position.set(-16, 10, -12);
-    this.scene.add(fill);
-    const rim = new THREE.DirectionalLight(0x42dff2, 0.42);
-    rim.position.set(2, 8, -20);
-    this.scene.add(rim);
-    const sun = new THREE.DirectionalLight(0xffe5c2, 2.1);
-    sun.position.set(18, 28, 12);
+    this.scene.add(new THREE.HemisphereLight(0xd6e8ff, 0x7a6248, 0.9));
+    const sun = new THREE.DirectionalLight(0xfff0d6, 2.8);
+    sun.position.set(14, 20, 9);
     sun.castShadow = true;
     // A small shadow area that travels with the rover: cheaper and sharper.
     sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 80 });
-    sun.shadow.bias = -0.0005;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.02;
     this.scene.add(sun, sun.target);
     this.sun = sun;
   }

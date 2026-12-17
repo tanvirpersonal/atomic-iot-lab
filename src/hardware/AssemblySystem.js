@@ -24,11 +24,30 @@ export const SOCKETS = {
 
 const DROP = 0.9;
 
+/** A soft dark patch under the chassis, which the sun shadow alone is too sharp to give. */
+function contactShadow() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const fade = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+  fade.addColorStop(0, 'rgba(0,0,0,0.45)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 128, 128);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.9, 3.6).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false }),
+  );
+  mesh.position.y = 0.015;
+  mesh.raycast = () => {};
+  return mesh;
+}
+
 export class AssemblySystem {
   constructor(scene) {
     this.root = new THREE.Group();
     this.chassis = chassis();
-    this.root.add(this.chassis);
+    this.root.add(this.chassis, contactShadow());
     scene.add(this.root);
 
     this.mounted = new Map(); // socket id -> part group
