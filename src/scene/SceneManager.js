@@ -17,12 +17,17 @@ export class SceneManager {
     this.focusPoint = new THREE.Vector3();
     this.following = true;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    // Phones have dense screens and weak GPUs: render fewer pixels there.
+    const touch = matchMedia('(pointer: coarse)').matches;
+    this.pixelRatio = Math.min(devicePixelRatio, touch ? 1.25 : 1.5);
+    this.frameTime = 0;
+    this.frames = 0;
+    this.renderer = new THREE.WebGLRenderer({ antialias: !(touch && devicePixelRatio >= 2), powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
 
@@ -62,10 +67,12 @@ export class SceneManager {
     const sun = new THREE.DirectionalLight(0xffe5c2, 2.1);
     sun.position.set(18, 28, 12);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 80 });
+    // A small shadow area that travels with the rover: cheaper and sharper.
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 80 });
     sun.shadow.bias = -0.0005;
-    this.scene.add(sun);
+    this.scene.add(sun, sun.target);
+    this.sun = sun;
   }
 
   setView(name) {
@@ -80,12 +87,15 @@ export class SceneManager {
   follow(x, z) {
     const delta = new THREE.Vector3(x, 0, z).sub(this.focusPoint);
     this.focusPoint.add(delta);
+    this.sun.position.add(delta);
+    this.sun.target.position.add(delta);
     if (!this.following) return;
     this.camera.position.add(delta);
     this.controls.target.add(delta);
   }
 
   setBottomInset(pixels) {
+    if (pixels === this.bottomInset) return; // resizing reallocates the canvas
     this.bottomInset = pixels;
     this.resize();
   }
@@ -120,9 +130,24 @@ export class SceneManager {
     this.updaters.push(fn);
   }
 
+  /** If frames stay slow, lower the resolution a step (never back up, to avoid flicker). */
+  adapt(seconds) {
+    if (this.pixelRatio <= 0.75 || seconds > 0.5) return; // ignore pauses such as a hidden tab
+    this.frameTime += seconds;
+    if (++this.frames < 90) return;
+    if (this.frameTime / this.frames > 1 / 40) {
+      this.pixelRatio = Math.max(0.75, this.pixelRatio - 0.25);
+      this.renderer.setPixelRatio(this.pixelRatio);
+      this.resize();
+    }
+    this.frameTime = this.frames = 0;
+  }
+
   start() {
     this.renderer.setAnimationLoop(() => {
-      const dt = Math.min(this.clock.getDelta(), 0.05);
+      const elapsed = this.clock.getDelta();
+      this.adapt(elapsed);
+      const dt = Math.min(elapsed, 0.05);
       for (const update of this.updaters) update(dt);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);

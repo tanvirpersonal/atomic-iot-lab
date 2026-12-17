@@ -1,5 +1,6 @@
 /** Draws the saved circuit as jumper wires on the 3D rover. Editing happens in diagram.html. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SOCKETS } from '../hardware/AssemblySystem.js';
 import { WIRES_KEY, loadList, saveList } from '../store.js';
 import { evaluate, isGround, isPower, refusal } from './netlist.js';
@@ -50,6 +51,7 @@ export class WiringSystem {
       mesh.material.dispose();
     }
     this.meshes.clear();
+    const byColor = new Map();
     this.wires.forEach(([a, b], index) => {
       const from = this.position(a);
       const to = this.position(b);
@@ -58,13 +60,16 @@ export class WiringSystem {
       // Spread heights so neighbouring wires do not merge into one.
       middle.y = Math.max(from.y, to.y) + 0.2 + from.distanceTo(to) * 0.18 + (index % 5) * 0.045;
       const curve = new THREE.CatmullRomCurve3([from, lift(from), middle, lift(to), to], false, 'centripetal');
-      const mesh = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 48, 0.012, 6),
-        new THREE.MeshStandardMaterial({ color: this.color(a, b, index), roughness: 0.45 }),
-      );
-      mesh.castShadow = true;
+      const color = this.color(a, b, index);
+      if (!byColor.has(color)) byColor.set(color, []);
+      byColor.get(color).push(new THREE.TubeGeometry(curve, 24, 0.012, 5));
+    });
+    // One mesh per insulation colour.
+    for (const [color, tubes] of byColor) {
+      const mesh = new THREE.Mesh(mergeGeometries(tubes), new THREE.MeshStandardMaterial({ color, roughness: 0.45 }));
+      for (const tube of tubes) tube.dispose();
       mesh.raycast = () => {};
       this.meshes.add(mesh);
-    });
+    }
   }
 }

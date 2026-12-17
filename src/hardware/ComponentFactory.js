@@ -4,6 +4,7 @@
  * The rover faces +Z; its left side is +X.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const materials = new Map();
 function mat(color, roughness = 0.6, metalness = 0) {
@@ -25,6 +26,30 @@ function add(parent, geometry, material, x = 0, y = 0, z = 0) {
 const box = (p, w, h, d, m, x, y, z) => add(p, new THREE.BoxGeometry(w, h, d), m, x, y, z);
 const cylinder = (p, r, h, m, x, y, z, segments = 24) =>
   add(p, new THREE.CylinderGeometry(r, r, h, segments), m, x, y, z);
+
+/** Merges a group's still meshes into one per material, to save draw calls. */
+function bake(group) {
+  const batches = new Map();
+  for (const mesh of group.children) {
+    if (!mesh.isMesh || mesh.userData.keep) continue;
+    if (!batches.has(mesh.material)) batches.set(mesh.material, []);
+    batches.get(mesh.material).push(mesh);
+  }
+  for (const [material, meshes] of batches) {
+    if (meshes.length < 2) continue;
+    const pieces = meshes.map((mesh) => {
+      mesh.updateMatrix();
+      return mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    });
+    add(group, mergeGeometries(pieces), material);
+    for (const piece of pieces) piece.dispose();
+    for (const mesh of meshes) {
+      mesh.geometry.dispose();
+      group.remove(mesh);
+    }
+  }
+  return group;
+}
 
 /** Adds a visible header pin and records it for the wiring system. */
 function pin(group, name, x, y, z) {
@@ -79,7 +104,7 @@ export function chassis() {
   for (const x of [-0.88, 0.88]) {
     add(group, flute(2.58, 0.05), paper, x, DECK_Y - 0.05, 0).rotation.y = Math.PI / 2;
   }
-  return group;
+  return bake(group);
 }
 
 function esp32() {
@@ -91,6 +116,7 @@ function esp32() {
   for (const x of [-0.13, 0.13]) box(group, 0.08, 0.05, 0.08, BLACK(), x, 0.135, 0.38); // EN / BOOT
   group.userData.led = box(group, 0.04, 0.02, 0.06,
     new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x000000 }), 0.09, 0.12, 0.14);
+  group.userData.led.userData.keep = true;
   const left = ['EN', 'VP', 'VN', 'D34', 'D35', 'D32', 'D33', 'D25', 'D26', 'D27', 'D14', 'D12', 'D13', 'GND', 'VIN'];
   const right = ['D23', 'D22', 'TX0', 'RX0', 'D21', 'D19', 'D18', 'D5', 'TX2', 'RX2', 'D4', 'D2', 'D15', 'GND', '3V3'];
   left.forEach((name, i) => pin(group, name === 'GND' ? 'GND.1' : name, -0.23, 0.2, -0.43 + i * 0.061));
@@ -232,6 +258,7 @@ function oled() {
   texture.colorSpace = THREE.SRGBColorSpace;
   const screen = add(group, new THREE.PlaneGeometry(0.54, 0.27), new THREE.MeshBasicMaterial({ map: texture }), 0, 0.29, -0.022);
   screen.rotation.y = Math.PI;
+  screen.userData.keep = true;
   group.userData.screen = { canvas, texture };
   ['GND', 'VCC', 'SCL', 'SDA'].forEach((name, i) => pin(group, name, 0.09 - i * 0.06, 0.62, 0));
   return group;
@@ -244,6 +271,15 @@ function divider() {
   for (const x of [-0.07, 0.07]) cylinder(group, 0.03, 0.14, mat(0xd6b98c, 0.6), x, 0.07, 0).rotation.x = Math.PI / 2;
   ['IN', 'OUT', 'GND'].forEach((name, i) => pin(group, name, -0.1 + i * 0.1, 0.13, 0.08));
   return group;
+}
+
+/** Builds a part and merges its still pieces, including inside moving sub-groups. */
+function baked(build) {
+  return (socket) => {
+    const group = build(socket);
+    for (const child of [group.userData.spin, group.userData.horn]) if (child) bake(child);
+    return bake(group);
+  };
 }
 
 /** Catalogue shown in the parts tray. */
@@ -261,3 +297,5 @@ export const PARTS = {
   dht22: { label: 'DHT22 sensor', build: dht22 },
   oled: { label: 'OLED 128x64', build: oled },
 };
+
+for (const entry of Object.values(PARTS)) entry.build = baked(entry.build);

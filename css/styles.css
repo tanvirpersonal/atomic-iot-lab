@@ -24,7 +24,7 @@ html, body {
 .glass {
   position: fixed; background: linear-gradient(145deg, rgba(19, 33, 52, .88), var(--glass));
   border: 1px solid var(--line); border-radius: 16px;
-  backdrop-filter: blur(18px) saturate(135%); -webkit-backdrop-filter: blur(18px) saturate(135%);
+  /* No backdrop blur: blurring over a live 3D canvas is very slow on phones. */
   box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.045);
 }
 .topbar {
@@ -142,3 +142,6 @@ textarea { width: 100%; height: 230px; resize: vertical; font: 12px/1.5 ui-monos
 .shadow [data-command=right] { grid-area: 2 / 3; }
 .shadow [data-command=back] { grid-area: 3 / 2; }
 .oled { width: 100%; max-width: 256px; border-radius: 6px; background: #04070c; }
+
+/* Solid enough to read without blur */
+.glass { background-color: rgba(14, 24, 39, .94); }
