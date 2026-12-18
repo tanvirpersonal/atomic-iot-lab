@@ -140,8 +140,7 @@ function render(message) {
   $('builderHint').textContent = message ?? (item
     ? 'Use the handles, or press G (move), R (rotate), S (scale) like Blender.'
     : `${builder.items.length}/${LIMIT} shapes. Add one, or tap one to edit it.`);
-  if (item) gizmo.attach(builder.meshes[builder.selected]);
-  else gizmo.detach();
+  attachGizmo();
   redraw();
   if (!item) return;
   $('material').value = item.material;
@@ -170,9 +169,26 @@ $('send').addEventListener('click', () => {
 });
 
 // Gizmo: move, rotate and scale the selected shape.
+// Rotation handles sit on a yaw-only pivot, so the Y ring always turns about the vertical and the X ring
+// always tilts. (On a tilted shape in local space the Y ring leans over and every drag lost its roll.)
+const pivot = new THREE.Object3D();
+pivot.rotation.order = 'YXZ';
+scene.add(pivot);
+let tiltStart = 0;
+let yawStart = 0;
+const startQuat = new THREE.Quaternion();
+const turned = new THREE.Quaternion();
+function attachGizmo() {
+  const mesh = builder.meshes[builder.selected];
+  if (!mesh || !builder.item) { gizmo.detach(); return; }
+  if (gizmo.mode === 'rotate') {
+    pivot.position.copy(mesh.position);
+    pivot.rotation.set(0, mesh.rotation.y, 0);
+    gizmo.attach(pivot);
+  } else gizmo.attach(mesh);
+}
 const gizmo = new TransformControls(camera, canvas);
 gizmo.setTranslationSnap(0.1);
-gizmo.setRotationSnap(THREE.MathUtils.degToRad(5));
 gizmo.setScaleSnap(0.05);
 gizmo.size = matchMedia('(pointer: coarse)').matches ? 2.6 : 2;
 gizmo.showZ = false; // set per tool below
@@ -182,8 +198,21 @@ gizmo.addEventListener('dragging-changed', (e) => { controls.enabled = !e.value;
 gizmo.addEventListener('objectChange', () => {
   const mesh = gizmo.object;
   if (!mesh || !builder.item) return;
-  if (gizmo.mode === 'translate') builder.placeAt(mesh.position.x, mesh.position.y, mesh.position.z, /Y/.test(gizmo.axis ?? ''));
-  else if (gizmo.mode === 'rotate') builder.turnTo(mesh.rotation.x, mesh.rotation.y);
+  if (gizmo.mode === 'rotate') {
+    // Angle turned since the drag began, read from the quaternion so it never wraps at 90 degrees.
+    turned.copy(startQuat).invert().multiply(pivot.quaternion);
+    const about = (part) => 2 * Math.atan2(part, turned.w) * (turned.w < 0 ? -1 : 1);
+    // The stock handle turns ~2 degrees per pixel, too twitchy to aim: slow it down and snap to 5 degrees.
+    const wrap = (a) => THREE.MathUtils.degToRad(Math.round(THREE.MathUtils.radToDeg(Math.atan2(Math.sin(a), Math.cos(a))) * 0.4 / 5) * 5);
+    if (gizmo.axis === 'X') builder.turnTo(tiltStart + wrap(about(turned.x)), yawStart);
+    else if (gizmo.axis === 'Y') builder.turnTo(tiltStart, yawStart + wrap(about(turned.y)));
+  }
+  else if (gizmo.mode === 'translate') builder.placeAt(mesh.position.x, mesh.position.y, mesh.position.z, /Y/.test(gizmo.axis ?? ''));
+});
+gizmo.addEventListener('mouseDown', () => {
+  tiltStart = THREE.MathUtils.degToRad(builder.item?.rx ?? 0);
+  yawStart = THREE.MathUtils.degToRad(builder.item?.ry ?? 0);
+  startQuat.copy(pivot.quaternion);
 });
 gizmo.addEventListener('mouseUp', () => {
   const mesh = gizmo.object;
@@ -194,6 +223,7 @@ gizmo.addEventListener('mouseUp', () => {
 function setTool(mode) {
   gizmo.setMode(mode);
   gizmo.setSpace(mode === 'translate' ? 'world' : 'local');
+  attachGizmo();
   gizmo.showZ = mode !== 'rotate'; // no roll: shapes keep a flat base
   document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === mode));
   redraw();
