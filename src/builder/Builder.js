@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MODEL_KEY, loadList, saveList } from '../store.js';
 import { MATERIALS, SHAPES, makeGeometry, makeMaterial } from './shapes.js';
+import { PARTS } from './parts.js';
 
 export const LIMIT = 150;
 const snap = (value) => Math.round(value * 10) / 10;
@@ -20,8 +21,10 @@ export const FIELDS = {
 };
 
 function valid(item) {
-  if (!item || !['box', 'cylinder', 'tube', 'sphere', 'cone', 'wedge'].includes(item.type) || !Object.hasOwn(MATERIALS, item.material)) return null;
+  if (!item || !['box', 'cylinder', 'tube', 'sphere', 'cone', 'wedge', 'part'].includes(item.type) || !Object.hasOwn(MATERIALS, item.material)) return null;
+  if (item.type === 'part' && !Object.hasOwn(PARTS, item.part)) return null;
   const clean = { type: item.type, material: item.material, color: /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : MATERIALS[item.material].color };
+  if (item.type === 'part') clean.part = item.part;
   for (const [key, { min, max }] of Object.entries(FIELDS)) clean[key] = clamp(item[key], min, max, key === 'w' || key === 'h' || key === 'd' ? 1 : 0);
   for (const key of ['x', 'z']) clean[key] = clamp(item[key], -39, 39, 0);
   clean.base = clamp(item.base, 0, 20, 0);
@@ -142,12 +145,27 @@ export class Builder {
 
   add(kind, x, z) {
     if (this.items.length >= LIMIT) return false;
+    if (Object.hasOwn(PARTS, kind)) return this.addPart(kind, x, z);
     const [w, h, d] = SHAPES[kind].size;
     const material = kind === 'wall' ? 'brick' : 'cardboard';
     const item = valid({
       type: SHAPES[kind].type ?? kind, material, color: MATERIALS[material].color,
       w, h, d, x: snap(x), z: snap(z), ry: 0, rx: 0, lift: 0, round: kind === 'tube' ? 0.2 : 0, taper: 0,
       base: this.support(x, z),
+    });
+    this.items.push(item);
+    this.meshes.push(this.createMesh(this.items.length - 1));
+    this.select(this.items.length - 1);
+    this.commit();
+    return true;
+  }
+
+  /** An IoT part (LED, relay...) dropped on the floor or on top of whatever is under it. */
+  addPart(kind, x, z) {
+    const [w, h, d] = PARTS[kind].size;
+    const item = valid({
+      type: 'part', part: kind, material: 'plastic', color: PARTS[kind].accent,
+      w, h, d, x: snap(x), z: snap(z), ry: 0, rx: 0, lift: 0, round: 0, taper: 0, base: this.support(x, z),
     });
     this.items.push(item);
     this.meshes.push(this.createMesh(this.items.length - 1));
@@ -248,6 +266,7 @@ export class Builder {
   obstacles() {
     const circles = [];
     for (const item of this.items) {
+      if (item.type === 'part') continue; // small parts do not stop the rover
       const bottom = item.base + item.lift;
       const top = bottom + item.h;
       if (top <= 0.22 || bottom >= 1.1) continue; // low enough to drive over, or overhead

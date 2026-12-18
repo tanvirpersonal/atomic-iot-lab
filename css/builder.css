@@ -55,3 +55,5 @@ body.hide-shapes.hide-props { grid-template-columns: 0 minmax(0, 1fr) 0; }
 #fields input.num { grid-column: auto; width: 64px; text-align: right; color: #e8f2fb; background: #0a111d; border: 1px solid #2c4260; border-radius: 6px; padding: 2px 6px; font: inherit; min-height: 30px; }
 nav { padding-left: 32px; }
 aside { padding-right: 32px; }
+
+nav .group { color: #94a9bf; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 0; }

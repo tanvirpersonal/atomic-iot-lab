@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { seededRandom } from '../scene/textures.js';
+import { makePartGeometry } from './parts.js';
 
 export const SHAPES = {
   box: { label: 'Box', size: [1, 0.6, 1] },
@@ -57,6 +58,7 @@ function grainTexture(kind) {
 }
 
 export function makeMaterial(item) {
+  if (item.type === 'part') return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
   const look = MATERIALS[item.material];
   return new THREE.MeshStandardMaterial({
     color: item.color,
@@ -71,7 +73,8 @@ export function makeMaterial(item) {
 }
 
 /** Geometry of the item's real size, centred on the origin. */
-export function makeGeometry({ type, w, h, d, round, taper }) {
+export function makeGeometry({ type, w, h, d, round, taper, part, color }) {
+  if (type === 'part') return makePartGeometry({ part, w, h, d, color });
   let geometry;
   if (type === 'box') {
     const radius = Math.min(w, h, d) * 0.5 * Math.min(round, 0.98);

@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { Builder, FIELDS, LIMIT } from './Builder.js';
 import { MATERIALS, SHAPES } from './shapes.js';
+import { PARTS } from './parts.js';
 import { PLACED_KEY, saveList } from '../store.js';
 import { bindBack } from '../screen.js';
 
@@ -101,6 +102,17 @@ for (const [kind, { label, size }] of Object.entries(SHAPES)) {
   });
   $('shapeList').append(button);
 }
+const heading = Object.assign(document.createElement('p'), { textContent: 'IoT parts', className: 'group' });
+$('shapeList').append(heading);
+for (const [kind, { label, size }] of Object.entries(PARTS)) {
+  const button = document.createElement('button');
+  button.textContent = `+ ${label}`;
+  button.addEventListener('click', () => {
+    const spot = freeSpot(Math.max(size[0], size[2]));
+    builder.add(kind, spot.x, spot.z);
+  });
+  $('shapeList').append(button);
+}
 for (const [key, { label }] of Object.entries(MATERIALS)) $('material').add(new Option(label, key));
 
 const sliders = {};
@@ -156,7 +168,10 @@ function render(message) {
   $('material').value = item.material;
   $('color').value = item.color;
   for (const [key, slider] of Object.entries(sliders)) slider.input.value = slider.value.value = item[key];
+  const isPart = item.type === 'part';
+  $('material').closest('label').hidden = isPart;
   sliders.round.wrap.hidden = item.type !== 'box' && item.type !== 'tube';
+  sliders.taper.wrap.hidden = isPart;
   sliders.round.title.textContent = item.type === 'tube' ? 'Wall thickness' : FIELDS.round.label;
 }
 builder.onChange(() => render());
