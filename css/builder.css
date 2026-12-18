@@ -22,3 +22,4 @@ select, #color { width: 100%; }
 #fields input { grid-column: 1 / -1; width: 100%; accent-color: #22d3ee; }
 output { color: #e8f2fb; }
 @media (max-width: 700px) { body { grid-template-columns: auto minmax(0, 1fr) 170px; } }
+button.active { border-color: #22d3ee; color: #22d3ee; }

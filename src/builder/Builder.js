@@ -170,6 +170,43 @@ export class Builder {
     this.commit();
   }
 
+  /** Gizmo move: horizontal position always, height only when the vertical handle is used. */
+  placeAt(x, y, z, useHeight) {
+    const item = this.item;
+    if (!item) return;
+    const mesh = this.meshes[this.selected];
+    item.x = clamp(snap(x), -39, 39, 0);
+    item.z = clamp(snap(z), -39, 39, 0);
+    item.base = this.support(item.x, item.z, mesh);
+    if (useHeight) {
+      const tilt = THREE.MathUtils.degToRad(Math.abs(item.rx));
+      const half = (Math.cos(tilt) * item.h + Math.sin(tilt) * item.d) / 2;
+      item.lift = clamp(y - item.base - half, 0, 5, 0);
+    }
+    this.position(mesh, item);
+  }
+
+  /** Gizmo rotate: yaw and tilt only. */
+  turnTo(rx, ry) {
+    const item = this.item;
+    if (!item) return;
+    item.ry = ((Math.round(THREE.MathUtils.radToDeg(ry)) % 360) + 360) % 360;
+    item.rx = clamp(Math.round(THREE.MathUtils.radToDeg(rx)), -90, 90, 0);
+    this.position(this.meshes[this.selected], item);
+  }
+
+  /** Gizmo scale: fold the stretch into the real size and rebuild the shape. */
+  stretch(sx, sy, sz) {
+    const item = this.item;
+    if (!item) return;
+    const fit = (key, factor) => clamp(Math.round(item[key] * Math.abs(factor) * 100) / 100, FIELDS[key].min, FIELDS[key].max, item[key]);
+    Object.assign(item, { w: fit('w', sx), h: fit('h', sy), d: fit('d', sz) });
+    const mesh = this.meshes[this.selected];
+    mesh.scale.set(1, 1, 1);
+    this.shape(mesh, item);
+    this.select(this.selected);
+  }
+
   moveTo(x, z) {
     const item = this.item;
     if (!item) return;

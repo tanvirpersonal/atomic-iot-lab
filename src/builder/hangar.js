@@ -1,6 +1,7 @@
 /** The 3D Builder workspace: a grid floor where models are made from shapes. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { Builder, FIELDS, LIMIT } from './Builder.js';
 import { MATERIALS, SHAPES } from './shapes.js';
 import { PLACED_KEY, saveList } from '../store.js';
@@ -127,8 +128,10 @@ function render(message) {
   $('duplicate').disabled = $('deleteShape').disabled = !item;
   $('send').disabled = $('clearShapes').disabled = !builder.items.length;
   $('builderHint').textContent = message ?? (item
-    ? 'Drag the outlined shape to move it.'
+    ? 'Use the handles to move, rotate or scale. Keys: W, E, R.'
     : `${builder.items.length}/${LIMIT} shapes. Add one, or tap one to edit it.`);
+  if (item) gizmo.attach(builder.meshes[builder.selected]);
+  else gizmo.detach();
   redraw();
   if (!item) return;
   $('material').value = item.material;
@@ -156,7 +159,44 @@ $('send').addEventListener('click', () => {
   render('Sent. Go back to the Lab to see it.');
 });
 
-// Tap selects; dragging the selected shape moves it.
+// Gizmo: move, rotate and scale the selected shape.
+const gizmo = new TransformControls(camera, canvas);
+gizmo.setTranslationSnap(0.1);
+gizmo.setRotationSnap(THREE.MathUtils.degToRad(5));
+gizmo.setScaleSnap(0.05);
+gizmo.size = matchMedia('(pointer: coarse)').matches ? 1.3 : 1;
+gizmo.showZ = false; // set per tool below
+scene.add(gizmo.getHelper());
+gizmo.addEventListener('change', redraw);
+gizmo.addEventListener('dragging-changed', (e) => { controls.enabled = !e.value; });
+gizmo.addEventListener('objectChange', () => {
+  const mesh = gizmo.object;
+  if (!mesh || !builder.item) return;
+  if (gizmo.mode === 'translate') builder.placeAt(mesh.position.x, mesh.position.y, mesh.position.z, /Y/.test(gizmo.axis ?? ''));
+  else if (gizmo.mode === 'rotate') builder.turnTo(mesh.rotation.x, mesh.rotation.y);
+});
+gizmo.addEventListener('mouseUp', () => {
+  const mesh = gizmo.object;
+  if (mesh && gizmo.mode === 'scale') builder.stretch(mesh.scale.x, mesh.scale.y, mesh.scale.z);
+  builder.commit();
+});
+
+function setTool(mode) {
+  gizmo.setMode(mode);
+  gizmo.setSpace(mode === 'translate' ? 'world' : 'local');
+  gizmo.showZ = mode !== 'rotate'; // no roll: shapes keep a flat base
+  document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === mode));
+  redraw();
+}
+document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+addEventListener('keydown', (e) => {
+  if (e.target.matches('input, select')) return;
+  const tool = { KeyW: 'translate', KeyE: 'rotate', KeyR: 'scale' }[e.code];
+  if (tool) setTool(tool);
+  if ((e.key === 'Delete' || e.key === 'Backspace') && builder.item) builder.remove();
+});
+
+// Tap selects a shape; handles on the gizmo are not taps.
 const raycaster = new THREE.Raycaster();
 function ray(e) {
   const rect = canvas.getBoundingClientRect();
@@ -165,42 +205,20 @@ function ray(e) {
   return raycaster;
 }
 let press = null;
-let drag = null;
-// Capture phase, so orbiting can be switched off before the camera sees the drag.
 canvas.addEventListener('pointerdown', (e) => {
-  if (!e.isPrimary || e.button !== 0) return;
-  press = { x: e.clientX, y: e.clientY };
-  const hit = builder.pick(ray(e));
-  if (!hit || hit.object.userData.index !== builder.selected) return;
-  drag = {
-    plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y),
-    dx: builder.item.x - hit.point.x, dz: builder.item.z - hit.point.z,
-  };
-  controls.enabled = false;
-  canvas.setPointerCapture(e.pointerId);
-}, { capture: true });
-canvas.addEventListener('pointermove', (e) => {
-  if (!drag || !e.isPrimary) return;
-  const point = ray(e).ray.intersectPlane(drag.plane, new THREE.Vector3());
-  if (point) builder.moveTo(point.x + drag.dx, point.z + drag.dz);
-  redraw();
+  press = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, onGizmo: gizmo.axis !== null } : null;
 });
-function release(e) {
-  if (!e.isPrimary) return;
-  const moved = press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
-  if (drag) {
-    drag = null;
-    controls.enabled = true;
-    builder.commit();
-  } else if (press && !moved && e.type === 'pointerup') {
+canvas.addEventListener('pointerup', (e) => {
+  if (!press || !e.isPrimary) return;
+  const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
+  if (!moved && !press.onGizmo) {
     const hit = builder.pick(ray(e));
     builder.select(hit ? hit.object.userData.index : -1);
     render();
   }
   press = null;
-}
-canvas.addEventListener('pointerup', release);
-canvas.addEventListener('pointercancel', release);
+});
 
+setTool('translate');
 setView('iso');
 render();
