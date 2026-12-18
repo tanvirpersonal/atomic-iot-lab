@@ -23,3 +23,9 @@ select, #color { width: 100%; }
 output { color: #e8f2fb; }
 @media (max-width: 700px) { body { grid-template-columns: auto minmax(0, 1fr) 170px; } }
 button.active { border-color: #22d3ee; color: #22d3ee; }
+
+/* Scrolling the side panel must not nudge sliders: vertical swipes scroll, only sideways drags change a value. */
+aside { overscroll-behavior: contain; touch-action: pan-y; padding-right: 22px; scrollbar-gutter: stable; }
+aside input[type="range"] { touch-action: pan-y; margin: 6px 0; }
+aside input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
+aside input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }

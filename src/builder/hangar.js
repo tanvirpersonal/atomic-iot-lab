@@ -117,6 +117,16 @@ for (const [key, { label, min, max, step }] of Object.entries(FIELDS)) {
     redraw();
   });
   input.addEventListener('change', () => builder.commit());
+  // A swipe that starts on a slider is a scroll, not an edit: when the browser takes the touch for
+  // scrolling it cancels the pointer, so put the value back where it was.
+  let before = null;
+  input.addEventListener('pointerdown', (e) => { before = e.pointerType === 'touch' ? input.value : null; });
+  input.addEventListener('pointercancel', () => {
+    if (before === null || input.value === before) return;
+    input.value = before;
+    input.dispatchEvent(new Event('input'));
+    before = null;
+  });
   $('fields').append(wrap);
   sliders[key] = { wrap, title, input, value };
 }
