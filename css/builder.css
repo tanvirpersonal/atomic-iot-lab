@@ -1,7 +1,7 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; }
-body { display: grid; grid-template: "top top top" auto "shapes view props" minmax(0, 1fr) / auto minmax(0, 1fr) 220px; background: #0a111d; color: #e8f2fb; font: 13px/1.4 system-ui, sans-serif; }
+body { position: relative; display: grid; grid-template: "top top top" auto "shapes view props" minmax(0, 1fr) / auto minmax(0, 1fr) 220px; background: #0a111d; color: #e8f2fb; font: 13px/1.4 system-ui, sans-serif; }
 header { grid-area: top; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid #23344a; overflow-x: auto; white-space: nowrap; }
 .tools { display: flex; gap: 5px; margin-left: auto; }
 .views { display: flex; gap: 2px; }
@@ -22,6 +22,7 @@ select, #color { width: 100%; }
 #fields input { grid-column: 1 / -1; width: 100%; accent-color: #22d3ee; }
 output { color: #e8f2fb; }
 @media (max-width: 700px) { body { grid-template-columns: auto minmax(0, 1fr) 170px; } }
+
 button.active { border-color: #22d3ee; color: #22d3ee; }
 
 /* Scrolling the side panel must not nudge sliders: vertical swipes scroll, only sideways drags change a value. */
@@ -29,3 +30,28 @@ aside { overscroll-behavior: contain; touch-action: pan-y; padding-right: 22px; 
 aside input[type="range"] { touch-action: pan-y; margin: 6px 0; }
 aside input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
 aside input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
+
+/* Hide / show the side panels so the 3D view can use the whole screen. */
+body.hide-shapes nav, body.hide-props aside, body.hide-shapes #grip-shapes, body.hide-props #grip-props { display: none; }
+body.hide-shapes { grid-template-columns: 0 minmax(0, 1fr) 220px; }
+body.hide-props { grid-template-columns: auto minmax(0, 1fr) 0; }
+body.hide-shapes.hide-props { grid-template-columns: 0 minmax(0, 1fr) 0; }
+@media (max-width: 700px) {
+  body.hide-shapes { grid-template-columns: 0 minmax(0, 1fr) 170px; }
+  body.hide-props { grid-template-columns: auto minmax(0, 1fr) 0; }
+  body.hide-shapes.hide-props { grid-template-columns: 0 minmax(0, 1fr) 0; }
+}
+.edge { position: absolute; top: 8px; z-index: 5; width: 30px; min-height: 44px; padding: 0; font-size: 20px; line-height: 1; opacity: .9; touch-action: manipulation; }
+.edge.left { left: 0; border-radius: 0 10px 10px 0; }
+.edge.right { right: 0; border-radius: 10px 0 0 10px; }
+
+/* Big scroll grip: drag the round handle up or down to scroll the panel beside it. */
+.grip { position: absolute; z-index: 6; width: 22px; background: #0d1828; border-radius: 11px; touch-action: none; }
+.grip i { position: absolute; left: 1px; right: 1px; height: 44px; min-height: 44px; border-radius: 11px; background: #22d3ee; box-shadow: 0 0 0 2px #0a111d; }
+.grip i::after { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -4px; background: #0a111d; border-bottom: 2px solid #0a111d; }
+.grip.idle { display: none; }
+
+/* Typing an exact value next to a slider. */
+#fields input.num { grid-column: auto; width: 64px; text-align: right; color: #e8f2fb; background: #0a111d; border: 1px solid #2c4260; border-radius: 6px; padding: 2px 6px; font: inherit; min-height: 30px; }
+nav { padding-left: 32px; }
+aside { padding-right: 32px; }

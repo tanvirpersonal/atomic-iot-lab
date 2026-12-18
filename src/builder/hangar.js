@@ -107,7 +107,7 @@ const sliders = {};
 for (const [key, { label, min, max, step }] of Object.entries(FIELDS)) {
   const wrap = document.createElement('label');
   const title = document.createElement('span');
-  const value = document.createElement('output');
+  const value = Object.assign(document.createElement('input'), { type: 'number', className: 'num', min, max, step, inputMode: 'decimal' });
   const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step });
   title.textContent = label;
   wrap.append(title, value, input);
@@ -117,6 +117,16 @@ for (const [key, { label, min, max, step }] of Object.entries(FIELDS)) {
     redraw();
   });
   input.addEventListener('change', () => builder.commit());
+  // Type an exact number instead of dragging.
+  value.addEventListener('change', () => {
+    const typed = Number(value.value);
+    if (!Number.isFinite(typed)) { value.value = input.value; return; }
+    input.value = value.value = Math.min(max, Math.max(min, typed));
+    builder.edit({ [key]: Number(input.value) });
+    redraw();
+    builder.commit();
+  });
+  value.addEventListener('keydown', (e) => { if (e.key === 'Enter') value.blur(); e.stopPropagation(); });
   // A swipe that starts on a slider is a scroll, not an edit: when the browser takes the touch for
   // scrolling it cancels the pointer, so put the value back where it was.
   let before = null;
@@ -369,3 +379,54 @@ canvas.addEventListener('pointerup', (e) => {
 setTool('translate');
 setView('iso');
 render();
+
+// Hide or show the side panels.
+for (const [id, cls] of [['toggleShapes', 'hide-shapes'], ['toggleProps', 'hide-props']]) {
+  const button = $(id);
+  button.addEventListener('click', () => {
+    const hidden = document.body.classList.toggle(cls);
+    const left = id === 'toggleShapes';
+    button.textContent = left ? (hidden ? '›' : '‹') : (hidden ? '‹' : '›');
+    button.setAttribute('aria-expanded', String(!hidden));
+    requestAnimationFrame(() => requestAnimationFrame(refreshGrips));
+  });
+}
+
+// A fat scroll handle beside a panel: drag it down to scroll the panel down.
+const grips = [];
+function makeGrip(panel, id, side) {
+  const track = document.createElement('div');
+  const thumb = document.createElement('i');
+  track.className = 'grip idle';
+  track.id = id;
+  track.append(thumb);
+  document.body.append(track);
+  const update = () => {
+    const r = panel.getBoundingClientRect();
+    const room = panel.scrollHeight - panel.clientHeight;
+    track.classList.toggle('idle', room < 4 || !r.width);
+    track.style.top = `${r.top + 6}px`;
+    track.style.height = `${Math.max(0, r.height - 12)}px`;
+    track.style[side] = side === 'left' ? `${r.left + 4}px` : `${innerWidth - r.right + 4}px`;
+    const span = track.clientHeight - thumb.offsetHeight;
+    thumb.style.top = `${room > 0 ? (panel.scrollTop / room) * span : 0}px`;
+  };
+  const move = (e) => {
+    const room = panel.scrollHeight - panel.clientHeight;
+    const span = track.clientHeight - thumb.offsetHeight;
+    const y = e.clientY - track.getBoundingClientRect().top - thumb.offsetHeight / 2;
+    panel.scrollTop = (Math.min(span, Math.max(0, y)) / span) * room;
+  };
+  track.addEventListener('pointerdown', (e) => { track.setPointerCapture(e.pointerId); move(e); track.onpointermove = move; });
+  track.addEventListener('pointerup', () => { track.onpointermove = null; });
+  track.addEventListener('pointercancel', () => { track.onpointermove = null; });
+  panel.addEventListener('scroll', update);
+  grips.push(update);
+}
+function refreshGrips() { grips.forEach((update) => update()); }
+makeGrip(document.querySelector('aside'), 'grip-props', 'right');
+makeGrip($('shapeList'), 'grip-shapes', 'left');
+new ResizeObserver(refreshGrips).observe(document.body);
+new ResizeObserver(refreshGrips).observe(document.querySelector('aside'));
+new MutationObserver(refreshGrips).observe($('inspector'), { attributes: true });
+refreshGrips();
