@@ -32,3 +32,12 @@ ul { list-style: none; padding: 8px 0 0; display: grid; gap: 6px; font-size: 13p
   details { width: auto; max-height: 35%; flex: none; }
   .tools { margin-left: 0; }
 }
+/* Phone held sideways: keep the sheet tall and the checks beside it. */
+@media (max-height: 520px) and (orientation: landscape) {
+  header { padding: 4px 8px; gap: 6px; }
+  header a, header button { min-height: 30px; padding: 3px 8px; font-size: 12px; }
+  .tools { margin-left: auto; }
+  #hint { padding: 3px 8px; min-height: 24px; font-size: 12px; }
+  main { flex-direction: row; }
+  details { width: 200px; max-height: none; }
+}

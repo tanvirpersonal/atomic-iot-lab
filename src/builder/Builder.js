@@ -1,9 +1,8 @@
 /** The 3D Builder: a list of shapes the user creates, edits and drags around. */
 import * as THREE from 'three';
-import { loadList, saveList } from '../store.js';
+import { MODEL_KEY, loadList, saveList } from '../store.js';
 import { MATERIALS, SHAPES, makeGeometry, makeMaterial } from './shapes.js';
 
-const STORAGE_KEY = 'atomic-iot-lab.structures';
 export const LIMIT = 150;
 const snap = (value) => Math.round(value * 10) / 10;
 const clamp = (value, low, high, fallback) => (Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback);
@@ -30,7 +29,8 @@ function valid(item) {
 }
 
 export class Builder {
-  constructor(scene) {
+  constructor(scene, key = MODEL_KEY) {
+    this.key = key;
     this.group = new THREE.Group();
     scene.add(this.group);
     this.outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x22d3ee, depthTest: false }));
@@ -41,8 +41,13 @@ export class Builder {
     this.selected = -1;
     this.history = [];
     this.listeners = [];
-    this.restore(JSON.stringify(loadList(STORAGE_KEY)));
+    this.reload();
+  }
+
+  reload() {
+    this.restore(JSON.stringify(loadList(this.key)));
     this.saved = JSON.stringify(this.items);
+    this.history = [];
   }
 
   onChange(fn) {
@@ -113,7 +118,7 @@ export class Builder {
       this.history.push(this.saved);
       if (this.history.length > 60) this.history.shift();
       this.saved = now;
-      saveList(STORAGE_KEY, this.items);
+      saveList(this.key, this.items);
     }
     this.listeners.forEach((fn) => fn());
   }
@@ -123,7 +128,7 @@ export class Builder {
     if (previous === undefined) return;
     this.restore(previous);
     this.saved = previous;
-    saveList(STORAGE_KEY, this.items);
+    saveList(this.key, this.items);
     this.listeners.forEach((fn) => fn());
   }
 

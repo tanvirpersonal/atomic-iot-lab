@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Atomic IoT Lab</title>
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0a111d">
   <script type="importmap">
   {
     "imports": {
@@ -23,8 +25,10 @@
       <button class="active" data-mode="explore">Drive</button>
       <button data-mode="build">Build</button>
       <button id="openDiagram">Diagram ↗</button>
+      <button id="openBuilder">3D Builder ↗</button>
       <button data-mode="network">Network</button>
       <button data-mode="run">Run</button>
+      <button id="fullscreen" aria-label="Full screen">⛶</button>
     </nav>
   </header>
 
@@ -49,14 +53,10 @@
       </label>
       <label class="check"><input id="follow" type="checkbox" checked> Camera follows rover</label>
       <button id="resetRover">Reset rover</button>
+      <button id="removeModel" hidden>Remove placed model</button>
       <p id="probe" class="readout">Tap the ground to probe it.</p>
     </div>
     <div class="panel-body" data-panel="build" hidden>
-      <div class="pair" role="group" aria-label="Build tool">
-        <button id="toolRover" class="active">Rover parts</button>
-        <button id="toolBuilder">3D Builder</button>
-      </div>
-      <div id="roverTool">
       <p class="readout" id="buildHint"></p>
       <div id="tray" class="tray"></div>
       <div id="selection" class="selection" hidden>
@@ -66,24 +66,6 @@
       <div class="pair">
         <button id="assembleAll">Assemble all</button>
         <button id="clearBuild">Strip chassis</button>
-      </div>
-      </div>
-      <div id="builderTool" hidden>
-        <p class="readout" id="builderHint"></p>
-        <div id="shapeList" class="tray"></div>
-        <div id="inspector" hidden>
-          <label>Material <select id="material"></select></label>
-          <label>Colour <input id="color" type="color"></label>
-          <div id="fields"></div>
-          <div class="pair">
-            <button id="duplicate">Duplicate</button>
-            <button id="deleteShape">Delete</button>
-          </div>
-        </div>
-        <div class="pair">
-          <button id="undo">↶ Undo</button>
-          <button id="clearShapes">Delete all</button>
-        </div>
       </div>
     </div>
     <div class="panel-body" data-panel="network" hidden>
@@ -135,6 +117,13 @@
       <button data-drive="down" aria-label="Reverse">▼</button>
       <button data-drive="right" aria-label="Turn right">▶</button>
     </div>
+  </div>
+
+  <iframe id="overlay" title="Workspace" allow="fullscreen" hidden></iframe>
+
+  <div id="rotate">
+    <p>📱↻<br>Turn your phone sideways</p>
+    <button id="goFull">Full screen</button>
   </div>
 
   <p id="error" class="glass" hidden></p>

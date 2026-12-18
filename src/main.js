@@ -7,14 +7,15 @@ import { WiringSystem } from './wiring/WiringSystem.js';
 import { AUTO_WIRES } from './wiring/netlist.js';
 import { AXLE_Z, PhysicsEngine, WHEEL_RADIUS } from './simulation/PhysicsEngine.js';
 import { DriveControls } from './simulation/DriveControls.js';
-import { WIRES_KEY, saveList } from './store.js';
+import { PLACED_KEY, WIRES_KEY, saveList } from './store.js';
 import { Esp32Runtime } from './firmware/Esp32Runtime.js';
 import { PRESETS } from './firmware/presets.js';
 import { sonarDistance } from './firmware/sonar.js';
 import { drawOled } from './firmware/oled.js';
 import { BOOTH, Cloud, signal } from './simulation/WifiSimulator.js';
 import { WifiBooth } from './scene/WifiBooth.js';
-import { setupBuilder } from './builder/ui.js';
+import { Builder } from './builder/Builder.js';
+import { enterFullscreen, toggleFullscreen } from './screen.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,7 +25,14 @@ const sceneManager = new SceneManager($('viewport'));
 const terrain = new TerrainManager(sceneManager.scene, state);
 const assembly = new AssemblySystem(sceneManager.scene);
 sceneManager.onUpdate((dt) => assembly.update(dt));
-const builderTool = setupBuilder(sceneManager, terrain);
+// The model sent over from the 3D Builder.
+const model = new Builder(sceneManager.scene, PLACED_KEY);
+function showModel() {
+  terrain.setStructures(model.obstacles());
+  $('removeModel').hidden = !model.items.length;
+}
+showModel();
+$('removeModel').addEventListener('click', () => { model.clear(); showModel(); });
 const wiring = new WiringSystem(assembly); // draws the saved wires on the rover
 
 // HUD
@@ -66,7 +74,7 @@ function setPanel(open) {
 new ResizeObserver(fitSheet).observe($('panel'));
 phone.addEventListener('change', fitSheet);
 $('panelToggle').addEventListener('click', () => setPanel($('panel').classList.contains('collapsed')));
-if (phone.matches) setPanel(false);
+if (phone.matches || matchMedia('(max-height: 520px)').matches) setPanel(false);
 
 // Build mode
 for (const [id, { label }] of Object.entries(PARTS)) {
@@ -103,30 +111,37 @@ $('remove').addEventListener('click', () => {
 $('assembleAll').addEventListener('click', () => { state.selection = null; assembly.assembleAll(); });
 $('clearBuild').addEventListener('click', () => { state.selection = null; assembly.clear(); });
 
-$('openDiagram').addEventListener('click', () => { location.href = 'diagram.html'; });
+// Diagram and 3D Builder open inside the app, so full screen is kept.
+function openPage(url) {
+  sceneManager.pause();
+  controls.held.clear();
+  $('overlay').src = url;
+  $('overlay').hidden = false;
+}
+function closePage() {
+  $('overlay').hidden = true;
+  $('overlay').src = 'about:blank';
+  assembly.reload();
+  wiring.reload();
+  assembly.changed();
+  model.reload();
+  showModel();
+  sceneManager.start();
+}
+addEventListener('message', (e) => {
+  if (e.origin === location.origin && e.source === $('overlay').contentWindow && e.data === 'atomic:close') closePage();
+});
+$('openDiagram').addEventListener('click', () => openPage('diagram.html'));
+$('openBuilder').addEventListener('click', () => openPage('builder.html'));
+
+$('fullscreen').addEventListener('click', toggleFullscreen);
+$('goFull').addEventListener('click', enterFullscreen);
+// Phones go full screen on the first touch (browsers require a gesture).
+if (matchMedia('(pointer: coarse)').matches) addEventListener('click', enterFullscreen, { once: true });
 // The back button can restore a stale page after wiring in the diagram.
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 const TITLES = { explore: 'Drive', build: 'Parts', run: 'Firmware', network: 'Network and cloud' };
-
-let buildTool = 'rover';
-function setBuildTool(tool) {
-  buildTool = tool;
-  const builder = state.mode === 'build' && tool === 'builder';
-  $('toolRover').classList.toggle('active', tool === 'rover');
-  $('toolBuilder').classList.toggle('active', tool === 'builder');
-  $('roverTool').hidden = tool !== 'rover';
-  $('builderTool').hidden = tool !== 'builder';
-  builderTool.setActive(builder);
-  if (builder) {
-    state.selection = null;
-    assembly.select(null);
-    renderBuild();
-    sceneManager.setView('iso');
-  }
-}
-$('toolRover').addEventListener('click', () => { setBuildTool('rover'); sceneManager.setView('close'); });
-$('toolBuilder').addEventListener('click', () => setBuildTool('builder'));
 
 function setMode(mode) {
   state.mode = mode;
@@ -147,7 +162,6 @@ function setMode(mode) {
   booth.coverage.visible = mode === 'network';
   if (mode === 'network') sceneManager.setView('iso');
   renderBuild();
-  setBuildTool(buildTool);
 }
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
@@ -182,7 +196,6 @@ canvas.addEventListener('pointerup', (e) => {
 });
 
 function buildTap(e) {
-  if (builderTool.active) return; // the 3D Builder handles its own taps
   if (assembly.selected) {
     const socket = assembly.socketAt(e.clientX, e.clientY, sceneManager.camera, canvas.getBoundingClientRect());
     if (socket) assembly.mount(socket);

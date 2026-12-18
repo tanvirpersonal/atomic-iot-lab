@@ -139,7 +139,13 @@ export class SceneManager {
     this.frameTime = this.frames = 0;
   }
 
+  /** Stop drawing while another page covers the lab. */
+  pause() {
+    this.renderer.setAnimationLoop(null);
+  }
+
   start() {
+    this.clock.getDelta(); // forget time spent paused
     this.renderer.setAnimationLoop(() => {
       const elapsed = this.clock.getDelta();
       this.adapt(elapsed);

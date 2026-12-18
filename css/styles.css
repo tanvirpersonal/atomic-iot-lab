@@ -146,8 +146,25 @@ textarea { width: 100%; height: 230px; resize: vertical; font: 12px/1.5 ui-monos
 /* Solid enough to read without blur */
 .glass { background-color: rgba(14, 24, 39, .94); }
 
-/* 3D Builder */
-#roverTool, #builderTool, #inspector, #fields { display: grid; gap: 10px; }
-#fields label { grid-template-columns: 1fr auto; }
-#fields input { grid-column: 1 / -1; }
-#color { width: 100%; height: 34px; padding: 2px; background: none; border: 1px solid var(--line); border-radius: 8px; }
+
+/* Diagram and 3D Builder open over the lab */
+#overlay { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 50; background: #0a111d; }
+#rotate { position: fixed; inset: 0; z-index: 60; display: none; place-content: center; justify-items: center; gap: 16px; text-align: center; font-size: 20px; background: #0a111d; }
+@media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
+
+/* Phone held sideways */
+@media (max-height: 520px) and (orientation: landscape) {
+  .topbar { top: 6px; left: 6px; right: 6px; min-height: 0; padding: 4px 8px; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; }
+  .brand-lockup small, .brand-lockup span { display: none; }
+  .brand-lockup img { width: 26px; height: 26px; }
+  .topbar nav { flex: 1; justify-content: flex-end; }
+  .topbar nav button { flex: 0 0 auto; min-height: 28px; padding: 3px 8px; font-size: 12px; }
+  .panel { top: 52px; bottom: auto; left: 6px; right: auto; width: 230px; max-height: calc(100% - 58px); }
+  .panel.wide { width: min(360px, 48%); max-height: calc(100% - 58px); }
+  .panel-head { padding: 7px 10px; }
+  .panel-body { gap: 8px; padding: 0 10px 10px; }
+  textarea { height: 130px; font-size: 11px; }
+  .drive { right: 8px; bottom: 8px; gap: 5px; }
+  .drive .glass { max-width: 220px; font-size: 11px; }
+  .pad { grid-template-columns: repeat(3, 50px); grid-auto-rows: 44px; gap: 4px; }
+}

@@ -12,12 +12,16 @@ export class WiringSystem {
     this.assembly = assembly;
     this.meshes = new THREE.Group();
     assembly.root.add(this.meshes);
+    this.reload();
+    assembly.onChange(() => this.prune());
+  }
+
+  reload() {
     this.wires = [];
     for (const [a, b] of loadList(WIRES_KEY)) {
       if (this.position(a) && this.position(b) && !refusal(this.wires, a, b)) this.wires.push([a, b]);
     }
     this.redraw();
-    assembly.onChange(() => this.prune());
   }
 
   /** Which devices work with this circuit, plus their GPIO numbers. */

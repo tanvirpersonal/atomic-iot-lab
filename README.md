@@ -20,8 +20,10 @@ Run locally: `python3 -m http.server` then open http://localhost:8000
 3. **Network** shows signal strength and controls the rover through the virtual cloud.
 
 ## 3D Builder
-Build tab -> **3D Builder**: add shapes, pick a material and colour, change size, turn, tilt, round and taper.
-Tap to select, drag to move; shapes stack. Anything tall enough blocks the rover and reflects the ultrasonic beam.
+**3D Builder** (top bar): a separate grid workspace. Add shapes, pick a material and colour, change size, turn, tilt, round and taper.
+Tap to select, drag to move; shapes stack. **Send to Lab** puts a copy in the world, where it blocks the rover.
+
+On phones the app runs sideways and full screen.
 
 ## Firmware support
 A subset of Arduino C++: numbers, `String`, one-dimensional arrays, `if`, loops and functions.

@@ -1,6 +1,7 @@
 /** 2D circuit diagram: tap one pin, then another, to wire them. */
 import { AUTO_WIRES, evaluate, isGround, isPower, refusal } from '../wiring/netlist.js';
 import { BUILD_KEY, WIRES_KEY, loadList, saveList } from '../store.js';
+import { bindBack } from '../screen.js';
 
 const WIDTH = 1140;
 const HEIGHT = 900;
@@ -41,6 +42,7 @@ for (const [id, part] of Object.entries(PARTS)) {
 }
 
 const $ = (id) => document.getElementById(id);
+bindBack($('back'));
 const svg = $('diagram');
 let present;
 let wires;

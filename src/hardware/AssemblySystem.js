@@ -88,6 +88,12 @@ export class AssemblySystem {
     for (const id of Object.keys(SOCKETS)) if (saved.includes(id)) this.place(id, false);
   }
 
+  /** Re-read the saved build (another page may have changed it), then call changed(). */
+  reload() {
+    for (const id of [...this.mounted.keys()]) this.detach(id);
+    for (const id of Object.keys(SOCKETS)) if (loadList(BUILD_KEY).includes(id)) this.place(id, false);
+  }
+
   canMount(id) {
     const socket = SOCKETS[id];
     return !this.mounted.has(id) && (!socket.needs || this.mounted.has(socket.needs));

@@ -1,0 +1,206 @@
+/** The 3D Builder workspace: a grid floor where models are made from shapes. */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Builder, FIELDS, LIMIT } from './Builder.js';
+import { MATERIALS, SHAPES } from './shapes.js';
+import { PLACED_KEY, saveList } from '../store.js';
+import { bindBack } from '../screen.js';
+
+const $ = (id) => document.getElementById(id);
+const VIEWS = { iso: [6, 5, 7], top: [0, 12, 0.001], front: [0, 1, 11], side: [11, 1, 0] };
+
+bindBack($('back'));
+
+// Scene. Frames are drawn only when something changes, which saves battery.
+const container = $('viewport');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x111c2e);
+scene.add(new THREE.HemisphereLight(0xe6f0ff, 0x55606e, 1.8));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(8, 14, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15 });
+sun.shadow.normalBias = 0.02;
+scene.add(sun);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.35 }));
+floor.receiveShadow = true;
+floor.position.y = -0.002;
+const fine = new THREE.GridHelper(40, 80, 0x24405c, 0x24405c);
+const major = new THREE.GridHelper(40, 40, 0x3f6a92, 0x3f6a92);
+major.position.y = 0.001;
+const line = (color, to) => new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([to.clone().negate(), to]), new THREE.LineBasicMaterial({ color }));
+const xAxis = line(0xf87171, new THREE.Vector3(20, 0, 0));
+const zAxis = line(0x60a5fa, new THREE.Vector3(0, 0, 20));
+xAxis.position.y = zAxis.position.y = 0.003;
+scene.add(floor, fine, major, xAxis, zAxis);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+const controls = new OrbitControls(camera, canvas);
+controls.minDistance = 1.5;
+controls.maxDistance = 45;
+
+let queued = false;
+function redraw() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    renderer.render(scene, camera);
+  });
+}
+controls.addEventListener('change', redraw);
+
+function setView(name) {
+  camera.position.set(...VIEWS[name]);
+  controls.target.set(0, 0.3, 0);
+  controls.update();
+  redraw();
+}
+
+new ResizeObserver(() => {
+  const { clientWidth: width, clientHeight: height } = container;
+  if (!width || !height) return;
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height);
+  redraw();
+}).observe(container);
+
+const builder = new Builder(scene);
+
+/** A clear spot as near the middle of the view as possible. */
+function freeSpot(size) {
+  const { x, z } = controls.target;
+  for (let ring = 0; ring < 12; ring++) {
+    for (let step = 0; step < Math.max(1, ring * 6); step++) {
+      const angle = (step / Math.max(1, ring * 6)) * Math.PI * 2;
+      const spot = { x: x + Math.cos(angle) * ring, z: z + Math.sin(angle) * ring };
+      if (builder.items.every((item) => Math.hypot(item.x - spot.x, item.z - spot.z) > (Math.max(item.w, item.d) + size) / 2)) return spot;
+    }
+  }
+  return { x, z };
+}
+
+// Panel
+for (const [kind, { label, size }] of Object.entries(SHAPES)) {
+  const button = document.createElement('button');
+  button.textContent = `+ ${label}`;
+  button.addEventListener('click', () => {
+    const spot = freeSpot(Math.max(size[0], size[2]));
+    builder.add(kind, spot.x, spot.z);
+  });
+  $('shapeList').append(button);
+}
+for (const [key, { label }] of Object.entries(MATERIALS)) $('material').add(new Option(label, key));
+
+const sliders = {};
+for (const [key, { label, min, max, step }] of Object.entries(FIELDS)) {
+  const wrap = document.createElement('label');
+  const title = document.createElement('span');
+  const value = document.createElement('output');
+  const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step });
+  title.textContent = label;
+  wrap.append(title, value, input);
+  input.addEventListener('input', () => {
+    value.value = input.value;
+    builder.edit({ [key]: Number(input.value) });
+    redraw();
+  });
+  input.addEventListener('change', () => builder.commit());
+  $('fields').append(wrap);
+  sliders[key] = { wrap, title, input, value };
+}
+
+function render(message) {
+  const item = builder.item;
+  $('inspector').hidden = !item;
+  $('undo').disabled = !builder.history.length;
+  $('duplicate').disabled = $('deleteShape').disabled = !item;
+  $('send').disabled = $('clearShapes').disabled = !builder.items.length;
+  $('builderHint').textContent = message ?? (item
+    ? 'Drag the outlined shape to move it.'
+    : `${builder.items.length}/${LIMIT} shapes. Add one, or tap one to edit it.`);
+  redraw();
+  if (!item) return;
+  $('material').value = item.material;
+  $('color').value = item.color;
+  for (const [key, slider] of Object.entries(sliders)) slider.input.value = slider.value.value = item[key];
+  sliders.round.wrap.hidden = item.type !== 'box' && item.type !== 'tube';
+  sliders.round.title.textContent = item.type === 'tube' ? 'Wall thickness' : FIELDS.round.label;
+}
+builder.onChange(() => render());
+
+$('material').addEventListener('change', (e) => builder.setMaterial(e.target.value));
+$('color').addEventListener('input', (e) => { builder.edit({ color: e.target.value }); redraw(); });
+$('color').addEventListener('change', () => builder.commit());
+$('duplicate').addEventListener('click', () => builder.duplicate());
+$('deleteShape').addEventListener('click', () => builder.remove());
+$('undo').addEventListener('click', () => builder.undo());
+$('clearShapes').addEventListener('click', () => builder.clear());
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+$('send').addEventListener('click', () => {
+  // Put a copy of the model, keeping its layout, on clear ground in front of the rover's start.
+  const middle = (key) => (Math.min(...builder.items.map((i) => i[key])) + Math.max(...builder.items.map((i) => i[key]))) / 2;
+  const cx = middle('x');
+  const cz = middle('z');
+  saveList(PLACED_KEY, builder.items.map((item) => ({ ...item, x: item.x - cx, z: item.z - cz + 8 })));
+  render('Sent. Go back to the Lab to see it.');
+});
+
+// Tap selects; dragging the selected shape moves it.
+const raycaster = new THREE.Raycaster();
+function ray(e) {
+  const rect = canvas.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2(
+    ((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+  return raycaster;
+}
+let press = null;
+let drag = null;
+// Capture phase, so orbiting can be switched off before the camera sees the drag.
+canvas.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  press = { x: e.clientX, y: e.clientY };
+  const hit = builder.pick(ray(e));
+  if (!hit || hit.object.userData.index !== builder.selected) return;
+  drag = {
+    plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y),
+    dx: builder.item.x - hit.point.x, dz: builder.item.z - hit.point.z,
+  };
+  controls.enabled = false;
+  canvas.setPointerCapture(e.pointerId);
+}, { capture: true });
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag || !e.isPrimary) return;
+  const point = ray(e).ray.intersectPlane(drag.plane, new THREE.Vector3());
+  if (point) builder.moveTo(point.x + drag.dx, point.z + drag.dz);
+  redraw();
+});
+function release(e) {
+  if (!e.isPrimary) return;
+  const moved = press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
+  if (drag) {
+    drag = null;
+    controls.enabled = true;
+    builder.commit();
+  } else if (press && !moved && e.type === 'pointerup') {
+    const hit = builder.pick(ray(e));
+    builder.select(hit ? hit.object.userData.index : -1);
+    render();
+  }
+  press = null;
+}
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+
+setView('iso');
+render();

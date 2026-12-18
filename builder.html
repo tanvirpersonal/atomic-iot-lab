@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>3D Builder - Atomic IoT Lab</title>
+  <link rel="stylesheet" href="css/builder.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <a id="back" href="index.html">← Lab</a>
+    <strong>3D Builder</strong>
+    <div class="tools">
+      <button id="undo">↶ Undo</button>
+      <button id="duplicate">Duplicate</button>
+      <button id="deleteShape">Delete</button>
+      <button id="clearShapes">Delete all</button>
+      <span class="views">
+        <button data-view="iso">3D</button>
+        <button data-view="top">Top</button>
+        <button data-view="front">Front</button>
+        <button data-view="side">Side</button>
+      </span>
+      <button id="send" class="primary">Send to Lab</button>
+    </div>
+  </header>
+  <nav id="shapeList" aria-label="Add a shape"></nav>
+  <main id="viewport"></main>
+  <aside>
+    <p id="builderHint" role="status"></p>
+    <div id="inspector" hidden>
+      <label>Material <select id="material"></select></label>
+      <label>Colour <input id="color" type="color"></label>
+      <div id="fields"></div>
+    </div>
+  </aside>
+  <script type="module" src="src/builder/hangar.js"></script>
+</body>
+</html>

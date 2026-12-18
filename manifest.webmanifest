@@ -1,0 +1,10 @@
+{
+  "name": "Atomic IoT Lab",
+  "short_name": "IoT Lab",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a111d",
+  "theme_color": "#0a111d",
+  "icons": [{ "src": "assets/atomic-iot-mark.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
