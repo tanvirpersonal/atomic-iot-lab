@@ -128,7 +128,7 @@ function render(message) {
   $('duplicate').disabled = $('deleteShape').disabled = !item;
   $('send').disabled = $('clearShapes').disabled = !builder.items.length;
   $('builderHint').textContent = message ?? (item
-    ? 'Use the handles to move, rotate or scale. Keys: W, E, R.'
+    ? 'Use the handles, or press G (move), R (rotate), S (scale) like Blender.'
     : `${builder.items.length}/${LIMIT} shapes. Add one, or tap one to edit it.`);
   if (item) gizmo.attach(builder.meshes[builder.selected]);
   else gizmo.detach();
@@ -189,11 +189,116 @@ function setTool(mode) {
   redraw();
 }
 document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+// Blender-style modal transform: G move, R rotate, S scale. Then X/Y/Z, a number, click or Enter, Esc.
+const mouse = { x: 0, y: 0 };
+const snap1 = (v) => Math.round(v * 10) / 10;
+const limit = (v, low, high) => Math.min(high, Math.max(low, v));
+let modal = null;
+let skipTap = false;
+
+function modalHint() {
+  const names = { G: 'Move', R: 'Rotate', S: 'Scale' };
+  $('builderHint').textContent = `${names[modal.kind]}${modal.axis ? ` ${modal.axis.toUpperCase()}` : ''}${modal.typed ? `: ${modal.typed}` : ''}` +
+    ' | X Y Z lock axis, type a number, click or Enter = OK, Esc = cancel';
+}
+
+function modalStart(kind) {
+  const item = builder.item;
+  if (!item || modal) return;
+  const mesh = builder.meshes[builder.selected];
+  const rect = canvas.getBoundingClientRect();
+  const c = mesh.position.clone().project(camera);
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -mesh.position.y);
+  modal = {
+    kind, axis: null, typed: '', start: { ...item }, mouse: { ...mouse }, plane,
+    center: { x: rect.left + ((c.x + 1) / 2) * rect.width, y: rect.top + ((1 - c.y) / 2) * rect.height },
+    hit: ray({ clientX: mouse.x, clientY: mouse.y }).ray.intersectPlane(plane, new THREE.Vector3()),
+    perPixel: (2 * camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / rect.height,
+  };
+  gizmo.enabled = false;
+  gizmo.getHelper().visible = false;
+  controls.enabled = false;
+  modalHint();
+  redraw();
+}
+
+function modalUpdate() {
+  const { kind, axis, typed, start } = modal;
+  const item = builder.item;
+  const mesh = builder.meshes[builder.selected];
+  const num = typed !== '' && Number.isFinite(Number(typed)) ? Number(typed) : null;
+  Object.assign(item, start);
+  if (kind === 'G') {
+    let dx = 0;
+    let dy = 0;
+    let dz = 0;
+    if (axis === 'y') dy = num ?? -(mouse.y - modal.mouse.y) * modal.perPixel;
+    else {
+      const point = ray({ clientX: mouse.x, clientY: mouse.y }).ray.intersectPlane(modal.plane, new THREE.Vector3());
+      if (point && modal.hit) ({ x: dx, z: dz } = point.sub(modal.hit));
+      if (axis === 'x') dz = 0;
+      if (axis === 'z') dx = 0;
+      if (num !== null) [dx, dz] = axis === 'z' ? [0, num] : [num, 0];
+    }
+    item.x = limit(snap1(start.x + dx), -39, 39);
+    item.z = limit(snap1(start.z + dz), -39, 39);
+    item.base = builder.support(item.x, item.z, mesh);
+    item.lift = limit(snap1(start.lift + dy), 0, 5);
+    builder.position(mesh, item);
+  } else if (kind === 'R') {
+    const deg = Math.round(num ?? (mouse.x - modal.mouse.x) * 0.5);
+    if (axis === 'x') item.rx = limit(start.rx + deg, -90, 90);
+    else item.ry = (((start.ry + deg) % 360) + 360) % 360;
+    builder.position(mesh, item);
+  } else {
+    const from = Math.hypot(modal.mouse.x - modal.center.x, modal.mouse.y - modal.center.y);
+    const factor = num ?? Math.hypot(mouse.x - modal.center.x, mouse.y - modal.center.y) / Math.max(from, 20);
+    for (const key of axis ? [{ x: 'w', y: 'h', z: 'd' }[axis]] : ['w', 'h', 'd']) {
+      item[key] = limit(Math.round(start[key] * Math.abs(factor) * 100) / 100, FIELDS[key].min, FIELDS[key].max);
+    }
+    builder.shape(mesh, item);
+    builder.select(builder.selected);
+  }
+  modalHint();
+  redraw();
+}
+
+function modalEnd(ok) {
+  const item = builder.item;
+  if (!ok) {
+    Object.assign(item, modal.start);
+    builder.shape(builder.meshes[builder.selected], item);
+    builder.select(builder.selected);
+  }
+  modal = null;
+  gizmo.enabled = true;
+  gizmo.getHelper().visible = true;
+  controls.enabled = true;
+  if (ok) builder.commit();
+  else render();
+}
+
+canvas.addEventListener('pointermove', (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  if (modal) modalUpdate();
+});
+canvas.addEventListener('contextmenu', (e) => { if (modal) { e.preventDefault(); modalEnd(false); } });
+
 addEventListener('keydown', (e) => {
-  if (e.target.matches('input, select')) return;
-  const tool = { KeyW: 'translate', KeyE: 'rotate', KeyR: 'scale' }[e.code];
-  if (tool) setTool(tool);
-  if ((e.key === 'Delete' || e.key === 'Backspace') && builder.item) builder.remove();
+  if (e.target.matches('input, select') || e.ctrlKey || e.metaKey) return;
+  if (modal) {
+    e.preventDefault();
+    if (e.key === 'Escape') modalEnd(false);
+    else if (e.key === 'Enter') modalEnd(true);
+    else if (/^[xyz]$/i.test(e.key)) { modal.axis = modal.axis === e.key.toLowerCase() ? null : e.key.toLowerCase(); modalUpdate(); }
+    else if (/^[0-9.\-]$/.test(e.key)) { modal.typed += e.key; modalUpdate(); }
+    else if (e.key === 'Backspace') { modal.typed = modal.typed.slice(0, -1); modalUpdate(); }
+    return;
+  }
+  const kind = { KeyG: 'G', KeyR: 'R', KeyS: 'S' }[e.code];
+  if (kind) modalStart(kind);
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && builder.item) builder.remove();
 });
 
 // Tap selects a shape; handles on the gizmo are not taps.
@@ -206,9 +311,11 @@ function ray(e) {
 }
 let press = null;
 canvas.addEventListener('pointerdown', (e) => {
+  if (modal) { skipTap = true; modalEnd(e.button === 0); press = null; return; }
   press = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, onGizmo: gizmo.axis !== null } : null;
 });
 canvas.addEventListener('pointerup', (e) => {
+  if (skipTap) { skipTap = false; press = null; return; }
   if (!press || !e.isPrimary) return;
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
   if (!moved && !press.onGizmo) {
