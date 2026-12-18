@@ -164,7 +164,7 @@ const gizmo = new TransformControls(camera, canvas);
 gizmo.setTranslationSnap(0.1);
 gizmo.setRotationSnap(THREE.MathUtils.degToRad(5));
 gizmo.setScaleSnap(0.05);
-gizmo.size = matchMedia('(pointer: coarse)').matches ? 1.3 : 1;
+gizmo.size = matchMedia('(pointer: coarse)').matches ? 2.6 : 2;
 gizmo.showZ = false; // set per tool below
 scene.add(gizmo.getHelper());
 gizmo.addEventListener('change', redraw);
