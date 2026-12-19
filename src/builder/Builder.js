@@ -31,6 +31,13 @@ function valid(item) {
   for (const [key, { min, max }] of Object.entries(FIELDS)) clean[key] = clamp(item[key], min, max, key === 'w' || key === 'h' || key === 'd' ? 1 : 0);
   for (const key of ['x', 'z']) clean[key] = clamp(item[key], -39, 39, 0);
   clean.base = clamp(item.base, 0, 20, 0);
+  // A part fixed to a surface of a layer ('up' = on top of a board, 'down' = hanging under one).
+  if (item.type === 'part' && item.pin === true && (item.face === 'up' || item.face === 'down')) {
+    clean.pin = true;
+    clean.face = item.face;
+  }
+  if (item.type === 'part' && typeof item.where === 'string') clean.where = item.where.slice(0, 40).replace(/[^\w .\-]/g, '');
+  if (item.type !== 'part' && typeof item.layer === 'string') clean.layer = item.layer.slice(0, 24).replace(/[^\w .\-]/g, '').trim();
   return clean;
 }
 
@@ -102,11 +109,12 @@ export class Builder {
   }
 
   position(mesh, item) {
-    mesh.rotation.set(THREE.MathUtils.degToRad(item.rx), THREE.MathUtils.degToRad(item.ry), 0, 'YXZ');
+    const down = item.face === 'down'; // hangs under a board, upside down
+    mesh.rotation.set(THREE.MathUtils.degToRad(item.rx) + (down ? Math.PI : 0), THREE.MathUtils.degToRad(item.ry), 0, 'YXZ');
     // Keep a tilted shape's lowest point on its support.
     const tilt = THREE.MathUtils.degToRad(Math.abs(item.rx));
     const halfHeight = (Math.cos(tilt) * item.h + Math.sin(tilt) * item.d) / 2;
-    mesh.position.set(item.x, item.base + item.lift + halfHeight, item.z);
+    mesh.position.set(item.x, down ? item.base - item.lift - halfHeight : item.base + item.lift + halfHeight, item.z);
   }
 
   select(index) {
@@ -161,9 +169,9 @@ export class Builder {
     return hit ? snap(hit.point.y * 2) / 2 : 0;
   }
 
-  add(kind, x, z) {
+  add(kind, x, z, surface = null) {
     if (this.items.length >= LIMIT) return false;
-    if (Object.hasOwn(PARTS, kind)) return this.addPart(kind, x, z);
+    if (Object.hasOwn(PARTS, kind)) return this.addPart(kind, x, z, surface);
     const [w, h, d] = SHAPES[kind].size;
     const material = SHAPES[kind].material ?? (kind === 'wall' ? 'brick' : 'cardboard');
     const item = valid({
@@ -179,11 +187,12 @@ export class Builder {
   }
 
   /** An IoT part (LED, relay...) dropped on the floor or on top of whatever is under it. */
-  addPart(kind, x, z) {
+  addPart(kind, x, z, surface = null) {
     const [w, h, d] = PARTS[kind].size;
     const item = valid({
       type: 'part', part: kind, material: 'plastic', color: PARTS[kind].accent,
-      w, h, d, x: snap(x), z: snap(z), ry: 0, rx: 0, lift: 0, round: 0, taper: 0, base: this.support(x, z),
+      w, h, d, x: snap(x), z: snap(z), ry: 0, rx: 0, lift: 0, round: 0, taper: 0,
+      ...(surface ? { pin: true, face: surface.face, where: surface.label, base: surface.y } : { base: this.support(x, z) }),
     });
     this.items.push(item);
     this.meshes.push(this.createMesh(this.items.length - 1));
@@ -213,11 +222,11 @@ export class Builder {
     const mesh = this.meshes[this.selected];
     item.x = clamp(snap(x), -39, 39, 0);
     item.z = clamp(snap(z), -39, 39, 0);
-    item.base = this.support(item.x, item.z, mesh);
+    if (!item.pin) item.base = this.support(item.x, item.z, mesh);
     if (useHeight) {
       const tilt = THREE.MathUtils.degToRad(Math.abs(item.rx));
       const half = (Math.cos(tilt) * item.h + Math.sin(tilt) * item.d) / 2;
-      item.lift = clamp(y - item.base - half, 0, 5, 0);
+      item.lift = clamp(item.face === 'down' ? item.base - y - half : y - item.base - half, 0, 5, 0);
     }
     this.position(mesh, item);
   }
@@ -248,7 +257,7 @@ export class Builder {
     if (!item) return;
     const mesh = this.meshes[this.selected];
     Object.assign(item, { x: clamp(snap(x), -39, 39, 0), z: clamp(snap(z), -39, 39, 0) });
-    item.base = this.support(item.x, item.z, mesh);
+    if (!item.pin) item.base = this.support(item.x, item.z, mesh);
     this.position(mesh, item);
   }
 

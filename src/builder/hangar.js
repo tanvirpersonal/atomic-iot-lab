@@ -5,6 +5,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { Builder, FIELDS, LIMIT } from './Builder.js';
 import { MATERIALS, SHAPES } from './shapes.js';
 import { PARTS } from './parts.js';
+import { MIN_GAP, findLayers, footprint, shownOnSurface } from './layers.js';
 import { PLACED_KEY, saveList } from '../store.js';
 import { bindBack } from '../screen.js';
 
@@ -132,10 +133,14 @@ function applyRoom() {
     if (material.transparent !== transparent) { material.transparent = transparent; material.needsUpdate = true; }
     material.opacity = mine ? base.opacity : Math.min(base.opacity, 0.4);
     material.depthWrite = mine ? base.depthWrite : false;
+    builder.meshes[i].visible = itemShown(item);
   });
+  const down = surfaceNow()?.face === 'down';
+  fine.visible = major.visible = !down; // the floor grid would cut across a view from below
 }
 function setRoom(name) {
   room = name;
+  if (name !== 'circuit') leaveSurface();
   try { localStorage.setItem('atomic-iot-lab.room', name); } catch { /* storage blocked */ }
   document.body.dataset.room = name;
   document.querySelectorAll('[data-room]').forEach((b) => b.classList.toggle('active', b.dataset.room === name));
@@ -145,6 +150,108 @@ function setRoom(name) {
   fine.material.needsUpdate = major.material.needsUpdate = true;
   if (builder.item && !inRoom(builder.item)) builder.select(-1);
   render();
+}
+
+// Layers: boards stacked with gaps. A gap is a circuit bay; its two surfaces are edited in a flat 2D view.
+let wanted = null; // { face, layer } of the surface being edited
+let layerInfo = { layers: [], bays: [] };
+function surfaceNow() {
+  if (!wanted || room !== 'circuit') return null;
+  for (const bay of layerInfo.bays) {
+    const found = bay.surfaces.find((surface) => surface.face === wanted.face && surface.layer === wanted.layer);
+    if (found) return found;
+  }
+  return null;
+}
+const itemShown = (item) => {
+  const surface = surfaceNow();
+  return !surface || shownOnSurface(item, surface);
+};
+const canPick = (item) => inRoom(item) && itemShown(item);
+
+/** Camera straight onto the surface: from above for a top, from below for an underside. */
+function lookAtSurface(surface) {
+  const main = builder.items[layerInfo.layers[surface.layer].main];
+  const box = footprint(main);
+  const fov = THREE.MathUtils.degToRad(camera.fov / 2);
+  const distance = Math.max(box.halfX / camera.aspect, box.halfZ) * 1.15 / Math.tan(fov) + 0.6;
+  controls.target.set(box.x, surface.y, box.z);
+  camera.position.set(box.x, surface.y + (surface.face === 'up' ? distance : -distance), box.z + 0.001);
+  controls.update();
+}
+function enterSurface(face, layer) {
+  wanted = { face, layer };
+  layerInfo = findLayers(builder.items);
+  const surface = surfaceNow();
+  if (!surface) { wanted = null; return; }
+  if (builder.item && !canPick(builder.item)) builder.select(-1);
+  controls.enableRotate = false;
+  lookAtSurface(surface);
+  render();
+}
+function leaveSurface() {
+  if (!wanted) return;
+  wanted = null;
+  controls.enableRotate = true;
+  render();
+}
+
+/** A free place on the surface's board for a new part. */
+function surfaceSpot(size, surface) {
+  const board = builder.items[layerInfo.layers[surface.layer].main];
+  const angle = THREE.MathUtils.degToRad(board.ry);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const here = builder.items.filter((item) => item.type === 'part' && item.pin && item.face === surface.face && Math.abs(item.base - surface.y) < 0.02);
+  const step = Math.max(0.35, size + 0.1);
+  for (let v = -board.d / 2 + step / 2; v <= board.d / 2 - step / 2 + 1e-6; v += step) {
+    for (let u = -board.w / 2 + step / 2; u <= board.w / 2 - step / 2 + 1e-6; u += step) {
+      const spot = { x: board.x + u * cos + v * sin, z: board.z - u * sin + v * cos };
+      if (here.every((p) => Math.hypot(p.x - spot.x, p.z - spot.z) > (Math.max(p.w, p.d) + size) / 2 + 0.02)) return spot;
+    }
+  }
+  return { x: board.x, z: board.z };
+}
+
+/** The layer list, with a name box per layer and the two surfaces of every bay. */
+const layerBox = Object.assign(document.createElement('div'), { id: 'layers', className: 'layers for-circuit' });
+$('shapeList').prepend(layerBox);
+function renderLayers() {
+  layerInfo = findLayers(builder.items);
+  if (wanted && !surfaceNow()) { wanted = null; controls.enableRotate = true; }
+  const active = surfaceNow();
+  const rows = [Object.assign(document.createElement('p'), { className: 'group', textContent: 'Layers by height' })];
+  if (!layerInfo.layers.length) {
+    rows.push(Object.assign(document.createElement('p'), { className: 'note', textContent: 'Add boards in the Body room. Raise one with Lift to leave a gap: that gap is a circuit layer.' }));
+  }
+  layerInfo.layers.forEach((layer) => {
+    const row = document.createElement('label');
+    row.className = 'layer-name';
+    const name = Object.assign(document.createElement('input'), { type: 'text', value: layer.name, maxLength: 24 });
+    name.setAttribute('aria-label', `Name of layer ${layer.number}`);
+    name.addEventListener('change', () => {
+      for (const index of layer.members) builder.items[index].layer = name.value.trim().slice(0, 24).replace(/[^\w .\-]/g, '');
+      builder.commit();
+    });
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); e.stopPropagation(); });
+    row.append(`${layer.number}`, name, Object.assign(document.createElement('small'), { textContent: `${layer.bottom.toFixed(2)}–${layer.top.toFixed(2)}` }));
+    rows.push(row);
+  });
+  if (layerInfo.layers.length > 1 && !layerInfo.bays.length) {
+    rows.push(Object.assign(document.createElement('p'), { className: 'note', textContent: `No gap of ${MIN_GAP}+ between layers yet. Raise a board with Lift.` }));
+  }
+  for (const bay of layerInfo.bays) {
+    rows.push(Object.assign(document.createElement('p'), {
+      className: 'group', textContent: `Bay: ${layerInfo.layers[bay.lower].name} ↔ ${layerInfo.layers[bay.upper].name} (gap ${bay.gap.toFixed(2)})`,
+    }));
+    for (const surface of bay.surfaces) {
+      const button = Object.assign(document.createElement('button'), { textContent: `${surface.face === 'up' ? '▲' : '▼'} ${surface.label}` });
+      button.classList.toggle('active', Boolean(active) && active.face === surface.face && active.layer === surface.layer);
+      button.addEventListener('click', () => (button.classList.contains('active') ? leaveSurface() : enterSurface(surface.face, surface.layer)));
+      rows.push(button);
+    }
+  }
+  layerBox.replaceChildren(...rows);
 }
 
 // Panel
@@ -165,8 +272,10 @@ for (const [kind, { label, size }] of Object.entries(PARTS)) {
   button.textContent = `+ ${label}`;
   button.className = 'for-circuit';
   button.addEventListener('click', () => {
-    const spot = partSpot(Math.max(size[0], size[2]));
-    builder.add(kind, spot.x, spot.z);
+    const surface = surfaceNow();
+    const spot = surface ? surfaceSpot(Math.max(size[0], size[2]), surface) : partSpot(Math.max(size[0], size[2]));
+    builder.add(kind, spot.x, spot.z, surface);
+    if (surface && size[1] > surface.gap) render(`${label} is ${size[1]} tall but the gap is ${surface.gap.toFixed(2)}. Raise the upper board with Lift.`);
   });
   $('shapeList').append(button);
 }
@@ -219,6 +328,7 @@ function render(message) {
   $('builderHint').textContent = message ?? (item
     ? 'Use the handles, or press G (move), R (rotate), S (scale) like Blender.'
     : `${ROOMS[room].hint} (${builder.items.length}/${LIMIT})`);
+  renderLayers();
   applyRoom();
   attachGizmo();
   redraw();
@@ -370,8 +480,8 @@ function modalUpdate() {
     }
     item.x = limit(snap1(start.x + dx), -39, 39);
     item.z = limit(snap1(start.z + dz), -39, 39);
-    item.base = builder.support(item.x, item.z, mesh);
-    item.lift = limit(snap1(start.lift + dy), 0, 5);
+    if (!item.pin) item.base = builder.support(item.x, item.z, mesh);
+    item.lift = limit(snap1(start.lift + (item.face === 'down' ? -dy : dy)), 0, 5);
     builder.position(mesh, item);
   } else if (kind === 'R') {
     const deg = Math.round(num ?? (mouse.x - modal.mouse.x) * 0.5);
@@ -447,7 +557,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (!press || !e.isPrimary) return;
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
   if (!moved && !press.onGizmo) {
-    const hit = builder.pick(ray(e), inRoom);
+    const hit = builder.pick(ray(e), canPick);
     builder.select(hit ? hit.object.userData.index : -1);
     render();
   }

@@ -61,3 +61,10 @@ nav .group { color: #94a9bf; font-size: 11px; text-transform: uppercase; letter-
 /* Two rooms: Body (shapes) and Circuit (electronic parts on top of the body). */
 .rooms button.active { background: #0e7490; border-color: #22d3ee; }
 body[data-room="body"] nav .for-circuit, body[data-room="circuit"] nav .for-body { display: none; }
+
+.layers { display: grid; gap: 6px; }
+.layers .note { margin: 0; color: #94a9bf; font-size: 12px; line-height: 1.35; }
+.layers button.active { background: #0e7490; border-color: #22d3ee; }
+.layer-name { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 4px 6px; font-size: 12px; color: #94a9bf; }
+.layer-name input { min-width: 0; color: #e8f2fb; background: #0a111d; border: 1px solid #2c4260; border-radius: 6px; padding: 4px 6px; font: inherit; min-height: 32px; }
+.layer-name small { grid-column: 2; }
