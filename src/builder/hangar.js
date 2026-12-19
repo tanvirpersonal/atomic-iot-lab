@@ -621,3 +621,16 @@ refreshGrips();
 
 // Test hook: open builder.html?debug to inspect the builder from the console.
 if (new URLSearchParams(location.search).has('debug')) globalThis.atomicBuilder = builder;
+
+
+// Commands from the parent unified workspace menu.
+addEventListener('message', (event) => {
+  if (event.origin !== location.origin || event.source !== parent) return;
+  const command = event.data?.type === 'atomic:workspace-command' ? event.data.command : null;
+  if (command === 'undo') builder.undo();
+  else if (command === 'duplicate' && builder.item) builder.duplicate();
+  else if (command === 'delete' && builder.item) builder.remove();
+  else if (command === 'move') setTool('translate');
+  else if (command === 'rotate') setTool('rotate');
+  else if (command === 'scale') setTool('scale');
+});
