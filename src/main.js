@@ -467,3 +467,22 @@ sceneManager.start();
 
 // Test hook: open index.html?debug to inspect the running lab from the console.
 if (new URLSearchParams(location.search).has('debug')) globalThis.atomicLab = { model, runtime, circuit: () => circuit };
+
+
+// Workspace menu shortcuts. The existing editor pages stay inside the same app overlay.
+const openBuilderWorkspace = () => $('openBuilder').click();
+const openCircuitWorkspace = () => $('openDiagram').click();
+for (const id of ['quickBuilder', 'menuOpenBuilder', 'menuOpenBuilderObject', 'menuFileBuilder']) {
+  $(id)?.addEventListener('click', openBuilderWorkspace);
+}
+$('menuFileDiagram')?.addEventListener('click', openCircuitWorkspace);
+document.querySelectorAll('.menu-pop [data-mode]').forEach((button) => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('.menu[open]').forEach((menu) => { menu.open = false; });
+  });
+});
+document.querySelectorAll('.menu-pop [data-view]').forEach((button) => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('.menu[open]').forEach((menu) => { menu.open = false; });
+  });
+});
