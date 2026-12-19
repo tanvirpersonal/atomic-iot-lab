@@ -172,3 +172,31 @@ textarea { width: 100%; height: 230px; resize: vertical; font: 12px/1.5 ui-monos
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .buttons button { min-height: 48px; min-width: 96px; touch-action: none; user-select: none; }
 .buttons button.down { background: #0e7490; border-color: #22d3ee; }
+
+
+/* Unified Blender-inspired workspace navigation */
+.topbar { z-index: 20; min-height: 58px; gap: 14px; }
+.topbar nav.workspace-nav { flex: 1; justify-content: flex-end; gap: 3px; overflow: visible; }
+.menu { position: relative; flex: 0 0 auto; }
+.menu > summary { list-style: none; cursor: pointer; min-height: 34px; display: flex; align-items: center; padding: 6px 9px; border: 1px solid transparent; border-radius: 8px; color: #c5d5e4; font-size: 12px; user-select: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu[open] > summary, .menu > summary:hover { color: #aaf5ff; border-color: var(--line-hot); background: rgba(34,211,238,.1); }
+.menu-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; display: grid; gap: 3px; min-width: 205px; padding: 7px; border: 1px solid var(--line); border-radius: 11px; background: #101d2e; box-shadow: 0 16px 38px rgba(0,0,0,.42); }
+.menu-pop button { width: 100%; min-height: 34px; text-align: left; border-color: transparent; background: transparent; font-size: 12px; }
+.menu-pop button:hover { background: rgba(34,211,238,.12); border-color: var(--line-hot); }
+.menu-pop kbd { float: right; color: var(--muted); font: 10px ui-monospace, monospace; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; }
+.menu-note { padding: 7px 9px; color: var(--muted); font-size: 11px; }
+.workspace-action { color: #aaf5ff; border-color: var(--line-hot); background: rgba(15,155,181,.2); white-space: nowrap; font-size: 12px; }
+@media (max-width: 900px) {
+  .topbar { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .topbar nav.workspace-nav { width: 100%; justify-content: flex-start; overflow-x: auto; padding-bottom: 2px; }
+}
+@media (max-width: 700px) {
+  .topbar { top: 6px; left: 6px; right: 6px; padding: 6px 8px; }
+  .brand-lockup { justify-content: flex-start; }
+  .brand-lockup strong { text-align: left; }
+  .topbar nav.workspace-nav { justify-content: flex-start; gap: 2px; }
+  .menu > summary { padding: 5px 7px; font-size: 11px; }
+  .workspace-action { min-height: 30px; padding: 4px 8px; font-size: 11px; }
+  .menu-pop { position: fixed; top: 104px; left: 8px; max-height: 60vh; overflow: auto; }
+}
