@@ -53,6 +53,7 @@ export class Builder {
     this.meshes = [];
     this.selected = -1;
     this.history = [];
+    this.future = [];
     this.listeners = [];
     this.reload();
   }
@@ -61,6 +62,7 @@ export class Builder {
     this.restore(JSON.stringify(loadList(this.key)));
     this.saved = JSON.stringify(this.items);
     this.history = [];
+    this.future = [];
   }
 
   onChange(fn) {
@@ -147,6 +149,7 @@ export class Builder {
       this.history.push(this.saved);
       if (this.history.length > 60) this.history.shift();
       this.saved = now;
+      this.future = [];
       saveList(this.key, this.items);
     }
     this.listeners.forEach((fn) => fn());
@@ -155,8 +158,19 @@ export class Builder {
   undo() {
     const previous = this.history.pop();
     if (previous === undefined) return;
+    this.future.push(this.saved);
     this.restore(previous);
     this.saved = previous;
+    saveList(this.key, this.items);
+    this.listeners.forEach((fn) => fn());
+  }
+
+  redo() {
+    const next = this.future.pop();
+    if (next === undefined) return;
+    this.history.push(this.saved);
+    this.restore(next);
+    this.saved = next;
     saveList(this.key, this.items);
     this.listeners.forEach((fn) => fn());
   }
