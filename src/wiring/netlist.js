@@ -142,6 +142,40 @@ export function evaluate(wires, present) {
     check('Antenna', io.antenna ? null : 'Connect U.FL to U.FL');
   }
 
+  // Parts placed from the 3D Builder (ids like led1).
+  io.leds = [];
+  io.buzzers = [];
+  io.buttons = [];
+  const ids = (kind) => [...present].filter((id) => id.replace(/\d+$/, '') === kind && /\d$/.test(id));
+  for (const id of ids('led')) {
+    let signal = null;
+    let problem;
+    for (const resistor of ids('resistor')) {
+      for (const [near, far] of [['A', 'B'], ['B', 'A']]) {
+        if (!signal && nets.same(`${resistor}:${far}`, `${id}:A`) && gpio(`${resistor}:${near}`)) signal = gpio(`${resistor}:${near}`);
+      }
+    }
+    if (!esp) problem = 'ESP32 has no power';
+    else if (!grounded(`${id}:K`)) problem = 'Wire K (cathode) to GND';
+    else if (gpio(`${id}:A`)) problem = 'No resistor: this LED would burn out. Put a resistor between the GPIO and A';
+    else if (!signal) problem = 'Wire A through a resistor to a GPIO';
+    else problem = outputProblem(signal, 'LED');
+    if (!problem) io.leds.push({ id, pin: signal.number });
+    check(`LED ${id}`, problem);
+  }
+  for (const id of ids('buzzer')) {
+    const signal = gpio(`${id}:+`);
+    const problem = !esp ? 'ESP32 has no power' : !grounded(`${id}:-`) ? 'Wire - to GND' : outputProblem(signal, '+');
+    if (!problem) io.buzzers.push({ id, pin: signal.number });
+    check(`Buzzer ${id}`, problem);
+  }
+  for (const id of ids('button')) {
+    const signal = gpio(`${id}:A`);
+    const problem = !esp ? 'ESP32 has no power' : !grounded(`${id}:B`) ? 'Wire B to GND (the pin reads LOW when pressed)' : !signal ? 'Wire A to a GPIO' : null;
+    if (!problem) io.buttons.push({ id, pin: signal.number });
+    check(`Button ${id}`, problem);
+  }
+
   const warnings = [];
   const used = new Set(wires.flat());
   if (used.has('esp32:D12')) warnings.push('D12 is a boot strapping pin: if held high at reset, a real board will not boot.');

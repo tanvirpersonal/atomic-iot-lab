@@ -2,9 +2,10 @@
 import { AUTO_WIRES, evaluate, isGround, isPower, refusal } from '../wiring/netlist.js';
 import { BUILD_KEY, WIRES_KEY, loadList, saveList } from '../store.js';
 import { bindBack } from '../screen.js';
+import { IOT_PINS, autoIot, placedParts } from '../wiring/iotParts.js';
 
-const WIDTH = 1140;
-const HEIGHT = 900;
+const WIDTH = 1340;
+let HEIGHT = 900;
 const ROW = 28;
 const COLORS = ['#ca8a04', '#16a34a', '#2563eb', '#ea580c', '#9333ea', '#0891b2', '#db2777', '#4f46e5'];
 
@@ -29,15 +30,30 @@ const PARTS = {
   divider: { title: 'Echo divider 1k/2k', x: 940, y: 692, w: 160, left: ['IN', 'OUT', 'GND'] },
 };
 const ALL = Object.keys(PARTS);
+const ROVER = new Set(ALL);
 const boxHeight = (part) => 34 + Math.max(part.left?.length ?? 0, part.right?.length ?? 0) * ROW;
 
 const PINS = new Map();
-for (const [id, part] of Object.entries(PARTS)) {
-  if (!part) continue;
-  for (const [side, dir] of [['left', -1], ['right', 1]]) {
-    (part[side] ?? []).forEach((name, i) => PINS.set(`${id}:${name}`, {
-      part: id, name, dir, x: dir < 0 ? part.x : part.x + part.w, y: part.y + 42 + i * ROW,
-    }));
+let placed = [];
+
+/** Rebuild the pin table. Parts placed from the 3D Builder get boxes in a column on the right. */
+function layout() {
+  for (const id of Object.keys(PARTS)) if (!ROVER.has(id)) delete PARTS[id];
+  placed = placedParts();
+  let y = 20;
+  for (const { id, kind } of placed) {
+    PARTS[id] = { title: kind === 'resistor' ? `${id} 220 \u03a9` : id, x: 1170, y, w: 150, left: IOT_PINS[kind] };
+    y += boxHeight(PARTS[id]) + 16;
+  }
+  HEIGHT = Math.max(900, y + 20);
+  PINS.clear();
+  for (const [id, part] of Object.entries(PARTS)) {
+    if (!part) continue;
+    for (const [side, dir] of [['left', -1], ['right', 1]]) {
+      (part[side] ?? []).forEach((name, i) => PINS.set(`${id}:${name}`, {
+        part: id, name, dir, x: dir < 0 ? part.x : part.x + part.w, y: part.y + 42 + i * ROW,
+      }));
+    }
   }
 }
 
@@ -52,7 +68,8 @@ let message = '';
 let zoom = 1;
 
 function load() {
-  present = new Set(loadList(BUILD_KEY).filter((id) => id in PARTS));
+  layout();
+  present = new Set([...loadList(BUILD_KEY).filter((id) => ROVER.has(id)), ...placed.map((part) => part.id)]);
   wires = [];
   for (const [a, b] of loadList(WIRES_KEY)) {
     if (has(a) && has(b) && !refusal(wires, a, b)) wires.push([a, b]);
@@ -139,7 +156,7 @@ function draw() {
 
 function render() {
   draw();
-  const missing = ALL.length - present.size;
+  const missing = ALL.filter((id) => PARTS[id] && !present.has(id)).length;
   $('addParts').hidden = missing === 0;
   $('remove').disabled = selected === null;
   $('hint').textContent = message || (present.size
@@ -181,13 +198,13 @@ function choose(id) {
 }
 
 $('addParts').addEventListener('click', () => {
-  present = new Set(ALL);
+  present = new Set([...ALL, ...placed.map((part) => part.id)]);
   saveList(BUILD_KEY, ALL);
   commit('All parts added to the rover.');
 });
 $('autoWire').addEventListener('click', () => {
   wires = [];
-  for (const [a, b] of AUTO_WIRES) if (has(a) && has(b) && !refusal(wires, a, b)) wires.push([a, b]);
+  for (const [a, b] of [...AUTO_WIRES, ...autoIot(placed)]) if (has(a) && has(b) && !refusal(wires, a, b)) wires.push([a, b]);
   pending = selected = null;
   commit(present.size ? `Auto-wired ${wires.length} connections.` : 'Add parts first.');
 });

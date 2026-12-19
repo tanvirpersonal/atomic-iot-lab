@@ -24,7 +24,10 @@ function valid(item) {
   if (!item || !['box', 'cylinder', 'tube', 'sphere', 'cone', 'wedge', 'part'].includes(item.type) || !Object.hasOwn(MATERIALS, item.material)) return null;
   if (item.type === 'part' && !Object.hasOwn(PARTS, item.part)) return null;
   const clean = { type: item.type, material: item.material, color: /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : MATERIALS[item.material].color };
-  if (item.type === 'part') clean.part = item.part;
+  if (item.type === 'part') {
+    clean.part = item.part;
+    if (typeof item.uid === 'string' && item.uid.startsWith(item.part) && /^[a-z]+\d{1,3}$/.test(item.uid)) clean.uid = item.uid;
+  }
   for (const [key, { min, max }] of Object.entries(FIELDS)) clean[key] = clamp(item[key], min, max, key === 'w' || key === 'h' || key === 'd' ? 1 : 0);
   for (const key of ['x', 'z']) clean[key] = clamp(item[key], -39, 39, 0);
   clean.base = clamp(item.base, 0, 20, 0);
@@ -63,6 +66,7 @@ export class Builder {
 
   restore(json) {
     this.items = JSON.parse(json).map(valid).filter(Boolean).slice(0, LIMIT);
+    this.assignIds();
     this.rebuild(); // the selection is kept if that shape still exists
   }
 
@@ -114,8 +118,22 @@ export class Builder {
     this.meshes[this.selected].add(this.outline);
   }
 
+  /** Every placed part gets its own name (led1, led2...) that the diagram wires to. */
+  assignIds() {
+    const taken = new Set();
+    for (const item of this.items) {
+      if (item.type !== 'part') continue;
+      if (item.uid && !taken.has(item.uid)) { taken.add(item.uid); continue; }
+      let n = 1;
+      while (taken.has(`${item.part}${n}`) || this.items.some((o) => o !== item && o.uid === `${item.part}${n}`)) n++;
+      item.uid = `${item.part}${n}`;
+      taken.add(item.uid);
+    }
+  }
+
   /** Save, and remember the previous state for Undo. */
   commit() {
+    this.assignIds();
     const now = JSON.stringify(this.items);
     if (now !== this.saved) {
       this.history.push(this.saved);
@@ -236,7 +254,7 @@ export class Builder {
 
   duplicate() {
     if (!this.item || this.items.length >= LIMIT) return;
-    const copy = { ...this.item, x: clamp(snap(this.item.x + this.item.w + 0.1), -39, 39, 0) };
+    const copy = { ...this.item, uid: undefined, x: clamp(snap(this.item.x + this.item.w + 0.1), -39, 39, 0) };
     this.items.push(copy);
     this.meshes.push(this.createMesh(this.items.length - 1));
     this.select(this.items.length - 1);

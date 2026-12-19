@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SOCKETS } from '../hardware/AssemblySystem.js';
 import { WIRES_KEY, loadList, saveList } from '../store.js';
 import { evaluate, isGround, isPower, refusal } from './netlist.js';
+import { isIotId, placedParts } from './iotParts.js';
 
 const SIGNAL_COLORS = [0xfacc15, 0x22c55e, 0x3b82f6, 0xf97316, 0xa855f7, 0x06b6d4, 0xec4899, 0xf4f4f5];
 
@@ -19,14 +20,19 @@ export class WiringSystem {
   reload() {
     this.wires = [];
     for (const [a, b] of loadList(WIRES_KEY)) {
-      if (this.position(a) && this.position(b) && !refusal(this.wires, a, b)) this.wires.push([a, b]);
+      if (this.usable(a) && this.usable(b) && !refusal(this.wires, a, b)) this.wires.push([a, b]);
     }
     this.redraw();
   }
 
   /** Which devices work with this circuit, plus their GPIO numbers. */
   report() {
-    return evaluate(this.wires, new Set(this.assembly.mounted.keys()));
+    return evaluate(this.wires, new Set([...this.assembly.mounted.keys(), ...placedParts().map((part) => part.id)]));
+  }
+
+  /** A pin that exists: on a mounted rover part, or on a part placed in the model (drawn only in the diagram). */
+  usable(id) {
+    return isIotId(id) ? placedParts().some((part) => part.id === id.split(':')[0]) : Boolean(this.position(id));
   }
 
   /** Pin position in rover space, or null if that part is not mounted. */
@@ -38,7 +44,7 @@ export class WiringSystem {
 
   /** Removing a part removes its wires. */
   prune() {
-    this.wires = this.wires.filter(([a, b]) => this.position(a) && this.position(b));
+    this.wires = this.wires.filter(([a, b]) => this.usable(a) && this.usable(b));
     saveList(WIRES_KEY, this.wires);
     this.redraw();
   }
@@ -59,6 +65,7 @@ export class WiringSystem {
     this.wires.forEach(([a, b], index) => {
       const from = this.position(a);
       const to = this.position(b);
+      if (!from || !to) return; // wires to placed parts are drawn in the diagram only
       const lift = (p) => new THREE.Vector3(p.x, p.y + 0.14, p.z);
       const middle = from.clone().lerp(to, 0.5);
       // Spread heights so neighbouring wires do not merge into one.
