@@ -323,6 +323,7 @@ function render(message) {
   const item = builder.item;
   $('inspector').hidden = !item;
   $('undo').disabled = !builder.history.length;
+  $('redo').disabled = !builder.future.length;
   $('duplicate').disabled = $('deleteShape').disabled = !item;
   $('send').disabled = $('clearShapes').disabled = !builder.items.length;
   $('builderHint').textContent = message ?? (item
@@ -350,6 +351,7 @@ $('color').addEventListener('change', () => builder.commit());
 $('duplicate').addEventListener('click', () => builder.duplicate());
 $('deleteShape').addEventListener('click', () => builder.remove());
 $('undo').addEventListener('click', () => builder.undo());
+$('redo').addEventListener('click', () => builder.redo());
 $('clearShapes').addEventListener('click', () => builder.clear((item) => !inRoom(item)));
 document.querySelectorAll('[data-room]').forEach((b) => b.addEventListener('click', () => setRoom(b.dataset.room)));
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
@@ -628,6 +630,7 @@ addEventListener('message', (event) => {
   if (event.origin !== location.origin || event.source !== parent) return;
   const command = event.data?.type === 'atomic:workspace-command' ? event.data.command : null;
   if (command === 'undo') builder.undo();
+  else if (command === 'redo') builder.redo();
   else if (command === 'duplicate' && builder.item) builder.duplicate();
   else if (command === 'delete' && builder.item) builder.remove();
   else if (command === 'move') setTool('translate');
