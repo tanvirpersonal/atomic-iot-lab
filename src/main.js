@@ -491,7 +491,7 @@ document.querySelectorAll('.menu-pop [data-view]').forEach((button) => {
 document.querySelectorAll('[data-workspace-action]').forEach((button) => {
   button.addEventListener('click', () => {
     const command = button.dataset.workspaceAction;
-    if (!['undo', 'duplicate', 'delete', 'move', 'rotate', 'scale'].includes(command)) return;
+    if (!['undo', 'redo', 'duplicate', 'delete', 'move', 'rotate', 'scale'].includes(command)) return;
     const frame = $('overlay');
     const send = () => frame.contentWindow?.postMessage({ type: 'atomic:workspace-command', command }, location.origin);
     if (!frame.hidden && frame.src.includes('builder.html')) {
