@@ -21,14 +21,17 @@
 
   <header class="glass topbar">
     <div class="brand-lockup"><img src="assets/atomic-iot-mark.svg" alt="" width="34" height="34"><span><strong>Atomic IoT Lab</strong><small>INTERACTIVE ROBOTICS WORKBENCH</small></span></div>
-    <nav aria-label="Mode">
-      <button class="active" data-mode="explore">Drive</button>
-      <button data-mode="build">Build</button>
-      <button id="openDiagram">Diagram ↗</button>
-      <button id="openBuilder">3D Builder ↗</button>
-      <button data-mode="network">Network</button>
-      <button data-mode="run">Run</button>
-      <button id="fullscreen" aria-label="Full screen">⛶</button>
+    <nav class="workspace-nav" aria-label="Workspace menus">
+      <details class="menu"><summary>File</summary><div class="menu-pop"><button type="button" data-workspace-action="new">New project</button><button type="button" data-workspace-action="save">Save project</button><button type="button" data-workspace-action="export">Export project</button></div></details>
+      <details class="menu"><summary>Edit</summary><div class="menu-pop"><button type="button" data-workspace-action="undo">Undo <kbd>Ctrl Z</kbd></button><button type="button" data-workspace-action="redo">Redo <kbd>Ctrl Shift Z</kbd></button><button type="button" data-workspace-action="duplicate">Duplicate</button><button type="button" data-workspace-action="delete">Delete</button></div></details>
+      <details class="menu"><summary>Add</summary><div class="menu-pop"><button type="button" data-mode="build">Electronic components</button><button type="button" id="menuOpenBuilder">3D shapes and parts</button></div></details>
+      <details class="menu"><summary>Object</summary><div class="menu-pop"><button type="button" id="menuOpenBuilderObject">Object properties and transforms</button><button type="button" data-workspace-action="duplicate">Duplicate</button><button type="button" data-workspace-action="delete">Delete</button></div></details>
+      <details class="menu"><summary>View</summary><div class="menu-pop"><button type="button" data-view="iso">Perspective view</button><button type="button" data-view="top">Top view</button><button type="button" data-view="side">Side view</button><button type="button" id="fullscreen">Toggle fullscreen</button></div></details>
+      <details class="menu"><summary>Build</summary><div class="menu-pop"><button type="button" data-mode="build">Rover assembly</button><button type="button" id="openBuilder">Open 3D Builder</button></div></details>
+      <details class="menu"><summary>Electronics</summary><div class="menu-pop"><button type="button" id="openDiagram">Circuit diagram and wiring</button><button type="button" data-mode="build">Components and GPIO</button></div></details>
+      <details class="menu"><summary>Simulation</summary><div class="menu-pop"><button type="button" class="active" data-mode="explore">Drive simulation</button><button type="button" data-mode="network">Network simulation</button><button type="button" data-mode="run">Firmware and serial monitor</button></div></details>
+      <details class="menu"><summary>Help</summary><div class="menu-pop"><span class="menu-note">Atomic IoT Lab · Robotics Workbench</span></div></details>
+      <button class="workspace-action" id="quickBuilder" type="button" title="Open 3D workspace">3D Workspace</button>
     </nav>
   </header>
 
