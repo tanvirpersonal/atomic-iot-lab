@@ -9,7 +9,7 @@ const CONSTANTS = { HIGH: 1, LOW: 0, SSD1306_SWITCHCAPVCC: 2, SSD1306_WHITE: 1, 
 /** name: [minimum args, maximum args, result type] */
 const BUILTINS = {
   pinMode: [2, 2, 'void'], digitalWrite: [2, 2, 'void'], digitalRead: [1, 1, 'int'], analogWrite: [2, 2, 'void'],
-  analogRead: [1, 1, 'int'], millis: [0, 0, 'int'], micros: [0, 0, 'int'], pulseIn: [2, 3, 'int'],
+  analogRead: [1, 1, 'int'], millis: [0, 0, 'int'], micros: [0, 0, 'int'], pulseIn: [2, 3, 'int'], tone: [2, 3, 'void'], noTone: [1, 1, 'void'],
   map: [5, 5, 'int'], constrain: [3, 3, 'num'], min: [2, 2, 'num'], max: [2, 2, 'num'], abs: [1, 1, 'num'],
   isnan: [1, 1, 'bool'], random: [1, 2, 'int'], randomSeed: [1, 1, 'void'], delay: [1, 1, 'void'], delayMicroseconds: [1, 1, 'void'],
 };

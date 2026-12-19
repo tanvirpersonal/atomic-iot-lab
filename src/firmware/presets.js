@@ -226,4 +226,31 @@ void loop() {
 }
 `,
   },
+  parts: {
+    label: 'Button, LED and buzzer (placed parts)',
+    code: `// Pins match Auto-wire for placed parts: LED D32, buzzer D15, button D5
+const int LED = 32, BUZZER = 15, BUTTON = 5;
+int presses = 0;
+int last = 1;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+  pinMode(BUTTON, INPUT_PULLUP);
+}
+
+void loop() {
+  int now = digitalRead(BUTTON); // LOW while the button is held
+  digitalWrite(LED, now == 0);
+  if (now == 0) tone(BUZZER, 880); else noTone(BUZZER);
+  if (last == 1 && now == 0) {
+    presses++;
+    Serial.println("Pressed " + String(presses));
+  }
+  last = now;
+  delay(20);
+}
+`,
+  },
 };

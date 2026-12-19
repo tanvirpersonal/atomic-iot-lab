@@ -95,6 +95,11 @@
       <label>Serial monitor (115200 baud)
         <pre id="serial" class="serial"></pre>
       </label>
+      <div id="devices" class="devices" hidden>
+        <p class="readout">Buttons: hold to press. Wired buzzers play sound.</p>
+        <div id="buttons" class="buttons"></div>
+        <label class="check"><input id="sound" type="checkbox" checked> Buzzer sound</label>
+      </div>
       <div id="gpio" class="gpio"></div>
       <label>OLED screen
         <canvas id="oledView" class="oled" width="256" height="128"></canvas>

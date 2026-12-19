@@ -14,6 +14,7 @@ export class Esp32Runtime {
     this.measureEcho = measureEcho;
     this.network = network; // { link(), cloud }
     this.serial = '';
+    this.pressed = new Set(); // GPIO numbers whose button is held down (set by the lab)
     this.stop();
   }
 
@@ -44,6 +45,7 @@ export class Esp32Runtime {
     this.wake = 0;
     this.modes = {};
     this.gpio = {}; // pin -> 0..1 for outputs
+    this.tones = {}; // pin -> { frequency, until }
     this.triggered = new Set();
     this.baud = 0;
     this.budget = BUDGET;
@@ -96,7 +98,21 @@ export class Esp32Runtime {
     this.gpio[pin] = value ? 1 : 0;
   }
   digitalRead(pin) {
-    return this.gpio[pin] ? 1 : 0;
+    if (this.modes[pin] === 1 || this.modes[pin] === undefined) return this.gpio[pin] ? 1 : 0;
+    if (this.pressed.has(pin)) return 0; // the button shorts the pin to GND
+    return this.modes[pin] === 2 ? 1 : 0; // INPUT_PULLUP idles high; a bare INPUT floats (read as low)
+  }
+  tone(pin, frequency, duration = 0) {
+    if (!OUTPUT_PINS.has(pin)) return;
+    this.modes[pin] = 1;
+    this.tones[pin] = { frequency: this.constrain(frequency, 31, 20000), until: duration > 0 ? this.now + duration : Infinity };
+  }
+  noTone(pin) { delete this.tones[pin]; }
+  /** Pitch (Hz) this pin is making now: a tone(), or 2.7 kHz while an active buzzer is driven high. */
+  pitch(pin) {
+    const tone = this.tones[pin];
+    if (tone && tone.until > this.now) return tone.frequency;
+    return this.gpio[pin] > 0 ? 2700 : 0;
   }
   analogWrite(pin, value) {
     if (!OUTPUT_PINS.has(pin)) return;

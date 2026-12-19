@@ -15,6 +15,7 @@ import { drawOled } from './firmware/oled.js';
 import { BOOTH, Cloud, signal } from './simulation/WifiSimulator.js';
 import { WifiBooth } from './scene/WifiBooth.js';
 import { Builder } from './builder/Builder.js';
+import { Speaker } from './simulation/sound.js';
 import { enterFullscreen, toggleFullscreen } from './screen.js';
 
 const $ = (id) => document.getElementById(id);
@@ -209,9 +210,11 @@ function buildTap(e) {
 const physics = new PhysicsEngine(terrain);
 const controls = new DriveControls($('pad'));
 let circuit = wiring.report();
+let refreshDevices = () => {};
 assembly.onChange(() => {
   circuit = wiring.report();
   stopSketch();
+  refreshDevices();
 });
 
 // Firmware
@@ -330,12 +333,47 @@ $('runSketch').addEventListener('click', () => {
     showRun('The ESP32 has no power. Use Quick setup in the Drive tab, or wire it in the Diagram.');
     return;
   }
+  speaker.unlock();
   runtime.start($('code').value);
   showRun(runtime.running ? 'Running.' : runtime.error);
 });
 $('stopSketch').addEventListener('click', stopSketch);
 $('resetRover').addEventListener('click', stopSketch);
 showRun('Ready.');
+
+// Buttons, buzzers and LEDs placed in the 3D Builder and wired in the diagram.
+const speaker = new Speaker();
+$('sound').addEventListener('change', (e) => { speaker.muted = !e.target.checked; });
+function showDevices() {
+  const { buttons = [], buzzers = [] } = circuit.io;
+  runtime.pressed.clear();
+  $('devices').hidden = !buttons.length && !buzzers.length;
+  $('buttons').replaceChildren(...buttons.map(({ id, pin }) => {
+    const button = document.createElement('button');
+    button.textContent = `${id} (D${pin})`;
+    const set = (down) => {
+      button.classList.toggle('down', down);
+      if (down) runtime.pressed.add(pin); else runtime.pressed.delete(pin);
+    };
+    button.addEventListener('pointerdown', (e) => { button.setPointerCapture(e.pointerId); set(true); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, () => set(false));
+    return button;
+  }));
+}
+refreshDevices = showDevices;
+showDevices();
+function updateParts() {
+  const { leds = [], buzzers = [] } = circuit.io;
+  const lit = new Map(leds.map(({ id, pin }) => [id, runtime.running ? runtime.gpio[pin] ?? 0 : 0]));
+  model.items.forEach((item, i) => {
+    if (item.part !== 'led') return;
+    const material = model.meshes[i].material;
+    const level = lit.get(item.uid) ?? 0;
+    material.emissive.set(level > 0 ? item.color : 0x000000);
+    material.emissiveIntensity = level * 2.2;
+  });
+  speaker.play(runtime.running ? Math.max(0, ...buzzers.map(({ pin }) => runtime.pitch(pin))) : 0);
+}
 
 let shownSerial = '';
 let shownGpio = '';
@@ -397,6 +435,7 @@ sceneManager.onUpdate((dt) => {
   runtime.step(dt);
   if (wasRunning && !runtime.running) showRun(runtime.error || 'Stopped.');
   updateMonitors();
+  updateParts();
   updateDevices();
   const driving = state.mode !== 'build';
   const { motors } = circuit.io;
@@ -425,3 +464,6 @@ sceneManager.onUpdate((dt) => {
 
 renderBuild();
 sceneManager.start();
+
+// Test hook: open index.html?debug to inspect the running lab from the console.
+if (new URLSearchParams(location.search).has('debug')) globalThis.atomicLab = { model, runtime, circuit: () => circuit };
