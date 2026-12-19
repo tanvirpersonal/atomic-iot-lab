@@ -6,6 +6,7 @@ import { makePartGeometry } from './parts.js';
 
 export const SHAPES = {
   box: { label: 'Box', size: [1, 0.6, 1] },
+  board: { label: 'Board', type: 'box', size: [3, 0.1, 2], material: 'pcb' },
   plate: { label: 'Plate', type: 'box', size: [2, 0.1, 1.4] },
   wall: { label: 'Wall', type: 'box', size: [2.4, 1.2, 0.15] },
   cylinder: { label: 'Cylinder', size: [0.8, 1, 0.8] },
@@ -22,6 +23,7 @@ export const MATERIALS = {
   metal: { label: 'Metal', color: '#c4c9cf', roughness: 0.3, metalness: 0.9 },
   acrylic: { label: 'Clear acrylic', color: '#9fe3f5', roughness: 0.08, opacity: 0.4 },
   rubber: { label: 'Rubber', color: '#24272c', roughness: 1 },
+  pcb: { label: 'Circuit board', color: '#1f7a46', roughness: 0.5 },
   brick: { label: 'Brick', color: '#a9503d', roughness: 0.9, grain: 'brick' },
 };
 

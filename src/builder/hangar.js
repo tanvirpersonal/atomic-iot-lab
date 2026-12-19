@@ -38,6 +38,7 @@ floor.position.y = -0.002;
 const fine = new THREE.GridHelper(40, 80, 0x24405c, 0x24405c);
 const major = new THREE.GridHelper(40, 40, 0x3f6a92, 0x3f6a92);
 major.position.y = 0.001;
+for (const grid of [fine, major]) grid.material.vertexColors = false; // so a room can recolour the grid
 const line = (color, to) => new THREE.Line(
   new THREE.BufferGeometry().setFromPoints([to.clone().negate(), to]), new THREE.LineBasicMaterial({ color }));
 const xAxis = line(0xf87171, new THREE.Vector3(20, 0, 0));
@@ -92,23 +93,79 @@ function freeSpot(size) {
   return { x, z };
 }
 
+/** A free place on top of the biggest body shape (the board), or on the floor when there is no body. */
+function partSpot(size) {
+  const parts = builder.items.filter((item) => item.type === 'part');
+  const bodies = builder.items.filter((item) => item.type !== 'part').sort((a, b) => b.w * b.d - a.w * a.d);
+  for (const body of bodies) {
+    const angle = THREE.MathUtils.degToRad(body.ry);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const step = Math.max(0.35, size + 0.1);
+    for (let v = -body.d / 2 + step / 2; v <= body.d / 2 - step / 2 + 1e-6; v += step) {
+      for (let u = -body.w / 2 + step / 2; u <= body.w / 2 - step / 2 + 1e-6; u += step) {
+        const spot = { x: body.x + u * cos + v * sin, z: body.z - u * sin + v * cos };
+        if (parts.every((p) => Math.hypot(p.x - spot.x, p.z - spot.z) > (Math.max(p.w, p.d) + size) / 2 + 0.02)) return spot;
+      }
+    }
+  }
+  return freeSpot(size);
+}
+
+// Rooms. Body: shapes you can edit, parts shown dim. Circuit: parts you can edit, the body shown dim as a base.
+const ROOMS = {
+  body: { allow: (item) => item.type !== 'part', background: 0x111c2e, fine: 0x24405c, major: 0x3f6a92, hint: 'Build the body here. Boards and plates are bases for the Circuit room.' },
+  circuit: { allow: (item) => item.type === 'part', background: 0x0b2a24, fine: 0x1d4b3f, major: 0x2f8a6e, hint: 'Circuit room: place parts on top of your body. They appear in the Diagram automatically.' },
+};
+let room = 'body';
+try { room = localStorage.getItem('atomic-iot-lab.room') === 'circuit' ? 'circuit' : 'body'; } catch { /* storage blocked */ }
+const inRoom = (item) => ROOMS[room].allow(item);
+
+/** Dim everything that belongs to the other room so it reads as background. */
+function applyRoom() {
+  builder.items.forEach((item, i) => {
+    const material = builder.meshes[i].material;
+    material.userData.base ??= { transparent: material.transparent, opacity: material.opacity, depthWrite: material.depthWrite };
+    const base = material.userData.base;
+    const mine = inRoom(item);
+    const transparent = mine ? base.transparent : true;
+    if (material.transparent !== transparent) { material.transparent = transparent; material.needsUpdate = true; }
+    material.opacity = mine ? base.opacity : Math.min(base.opacity, 0.4);
+    material.depthWrite = mine ? base.depthWrite : false;
+  });
+}
+function setRoom(name) {
+  room = name;
+  try { localStorage.setItem('atomic-iot-lab.room', name); } catch { /* storage blocked */ }
+  document.body.dataset.room = name;
+  document.querySelectorAll('[data-room]').forEach((b) => b.classList.toggle('active', b.dataset.room === name));
+  scene.background.setHex(ROOMS[name].background);
+  fine.material.color.setHex(ROOMS[name].fine);
+  major.material.color.setHex(ROOMS[name].major);
+  fine.material.needsUpdate = major.material.needsUpdate = true;
+  if (builder.item && !inRoom(builder.item)) builder.select(-1);
+  render();
+}
+
 // Panel
 for (const [kind, { label, size }] of Object.entries(SHAPES)) {
   const button = document.createElement('button');
   button.textContent = `+ ${label}`;
+  button.className = 'for-body';
   button.addEventListener('click', () => {
     const spot = freeSpot(Math.max(size[0], size[2]));
     builder.add(kind, spot.x, spot.z);
   });
   $('shapeList').append(button);
 }
-const heading = Object.assign(document.createElement('p'), { textContent: 'IoT parts', className: 'group' });
+const heading = Object.assign(document.createElement('p'), { textContent: 'IoT parts: dropped on the body', className: 'group for-circuit' });
 $('shapeList').append(heading);
 for (const [kind, { label, size }] of Object.entries(PARTS)) {
   const button = document.createElement('button');
   button.textContent = `+ ${label}`;
+  button.className = 'for-circuit';
   button.addEventListener('click', () => {
-    const spot = freeSpot(Math.max(size[0], size[2]));
+    const spot = partSpot(Math.max(size[0], size[2]));
     builder.add(kind, spot.x, spot.z);
   });
   $('shapeList').append(button);
@@ -161,7 +218,8 @@ function render(message) {
   $('send').disabled = $('clearShapes').disabled = !builder.items.length;
   $('builderHint').textContent = message ?? (item
     ? 'Use the handles, or press G (move), R (rotate), S (scale) like Blender.'
-    : `${builder.items.length}/${LIMIT} shapes. Add one, or tap one to edit it.`);
+    : `${ROOMS[room].hint} (${builder.items.length}/${LIMIT})`);
+  applyRoom();
   attachGizmo();
   redraw();
   if (!item) return;
@@ -182,15 +240,20 @@ $('color').addEventListener('change', () => builder.commit());
 $('duplicate').addEventListener('click', () => builder.duplicate());
 $('deleteShape').addEventListener('click', () => builder.remove());
 $('undo').addEventListener('click', () => builder.undo());
-$('clearShapes').addEventListener('click', () => builder.clear());
+$('clearShapes').addEventListener('click', () => builder.clear((item) => !inRoom(item)));
+document.querySelectorAll('[data-room]').forEach((b) => b.addEventListener('click', () => setRoom(b.dataset.room)));
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
-$('send').addEventListener('click', () => {
-  // Put a copy of the model, keeping its layout, on clear ground in front of the rover's start.
+/** Keep the lab and the diagram in step with the model: a copy, keeping its layout, on clear ground in front of the rover. */
+function syncToLab() {
   const middle = (key) => (Math.min(...builder.items.map((i) => i[key])) + Math.max(...builder.items.map((i) => i[key]))) / 2;
-  const cx = middle('x');
-  const cz = middle('z');
+  const cx = builder.items.length ? middle('x') : 0;
+  const cz = builder.items.length ? middle('z') : 0;
   saveList(PLACED_KEY, builder.items.map((item) => ({ ...item, x: item.x - cx, z: item.z - cz + 8 })));
-  render('Sent. Go back to the Lab to see it.');
+}
+builder.onChange(syncToLab);
+$('send').addEventListener('click', () => {
+  syncToLab();
+  render('Saved. Go back to the Lab to see it.');
 });
 
 // Gizmo: move, rotate and scale the selected shape.
@@ -384,7 +447,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (!press || !e.isPrimary) return;
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6;
   if (!moved && !press.onGizmo) {
-    const hit = builder.pick(ray(e));
+    const hit = builder.pick(ray(e), inRoom);
     builder.select(hit ? hit.object.userData.index : -1);
     render();
   }
@@ -393,7 +456,7 @@ canvas.addEventListener('pointerup', (e) => {
 
 setTool('translate');
 setView('iso');
-render();
+setRoom(room);
 
 // Hide or show the side panels.
 for (const [id, cls] of [['toggleShapes', 'hide-shapes'], ['toggleProps', 'hide-props']]) {
@@ -445,3 +508,6 @@ new ResizeObserver(refreshGrips).observe(document.body);
 new ResizeObserver(refreshGrips).observe(document.querySelector('aside'));
 new MutationObserver(refreshGrips).observe($('inspector'), { attributes: true });
 refreshGrips();
+
+// Test hook: open builder.html?debug to inspect the builder from the console.
+if (new URLSearchParams(location.search).has('debug')) globalThis.atomicBuilder = builder;

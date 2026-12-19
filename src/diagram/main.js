@@ -70,6 +70,7 @@ let zoom = 1;
 function load() {
   layout();
   present = new Set([...loadList(BUILD_KEY).filter((id) => ROVER.has(id)), ...placed.map((part) => part.id)]);
+  if (placed.length) present.add('esp32'); // a project with circuit parts always has an ESP32 (USB powered)
   wires = [];
   for (const [a, b] of loadList(WIRES_KEY)) {
     if (has(a) && has(b) && !refusal(wires, a, b)) wires.push([a, b]);

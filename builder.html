@@ -18,6 +18,10 @@
   <header>
     <a id="back" href="index.html">← Lab</a>
     <strong>3D Builder</strong>
+    <span class="views rooms" role="group" aria-label="Room">
+      <button data-room="body">Body room</button>
+      <button data-room="circuit">Circuit room</button>
+    </span>
     <div class="tools">
       <button id="undo">↶ Undo</button>
       <button id="duplicate">Duplicate</button>
@@ -34,7 +38,7 @@
         <button data-view="front">Front</button>
         <button data-view="side">Side</button>
       </span>
-      <button id="send" class="primary">Send to Lab</button>
+      <button id="send" class="primary">Save to Lab</button>
     </div>
   </header>
   <nav id="shapeList" aria-label="Add a shape"></nav>

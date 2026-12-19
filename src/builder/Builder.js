@@ -165,7 +165,7 @@ export class Builder {
     if (this.items.length >= LIMIT) return false;
     if (Object.hasOwn(PARTS, kind)) return this.addPart(kind, x, z);
     const [w, h, d] = SHAPES[kind].size;
-    const material = kind === 'wall' ? 'brick' : 'cardboard';
+    const material = SHAPES[kind].material ?? (kind === 'wall' ? 'brick' : 'cardboard');
     const item = valid({
       type: SHAPES[kind].type ?? kind, material, color: MATERIALS[material].color,
       w, h, d, x: snap(x), z: snap(z), ry: 0, rx: 0, lift: 0, round: kind === 'tube' ? 0.2 : 0, taper: 0,
@@ -269,15 +269,17 @@ export class Builder {
     this.commit();
   }
 
-  clear() {
-    this.items = [];
+  clear(keep = () => false) {
+    this.items = this.items.filter(keep);
     this.selected = -1;
     this.rebuild();
     this.commit();
   }
 
-  pick(raycaster) {
-    return raycaster.intersectObjects(this.meshes, false)[0] ?? null;
+  /** The nearest shape the ray hits. `allow(item)` limits which ones can be picked. */
+  pick(raycaster, allow = () => true) {
+    const meshes = this.meshes.filter((mesh) => allow(this.items[mesh.userData.index]));
+    return raycaster.intersectObjects(meshes, false)[0] ?? null;
   }
 
   /** Circles that stop the rover and reflect the ultrasonic beam. */

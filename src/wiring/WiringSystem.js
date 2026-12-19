@@ -27,12 +27,16 @@ export class WiringSystem {
 
   /** Which devices work with this circuit, plus their GPIO numbers. */
   report() {
-    return evaluate(this.wires, new Set([...this.assembly.mounted.keys(), ...placedParts().map((part) => part.id)]));
+    const parts = placedParts().map((part) => part.id);
+    const present = new Set([...this.assembly.mounted.keys(), ...parts]);
+    if (parts.length) present.add('esp32'); // a project with placed parts has its own ESP32 (USB powered)
+    return evaluate(this.wires, present);
   }
 
   /** A pin that exists: on a mounted rover part, or on a part placed in the model (drawn only in the diagram). */
   usable(id) {
-    return isIotId(id) ? placedParts().some((part) => part.id === id.split(':')[0]) : Boolean(this.position(id));
+    if (isIotId(id)) return placedParts().some((part) => part.id === id.split(':')[0]);
+    return Boolean(this.position(id)) || (id.startsWith('esp32:') && placedParts().length > 0);
   }
 
   /** Pin position in rover space, or null if that part is not mounted. */

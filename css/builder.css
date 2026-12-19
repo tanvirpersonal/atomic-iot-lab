@@ -57,3 +57,7 @@ nav { padding-left: 32px; }
 aside { padding-right: 32px; }
 
 nav .group { color: #94a9bf; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 0; }
+
+/* Two rooms: Body (shapes) and Circuit (electronic parts on top of the body). */
+.rooms button.active { background: #0e7490; border-color: #22d3ee; }
+body[data-room="body"] nav .for-circuit, body[data-room="circuit"] nav .for-body { display: none; }

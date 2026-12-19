@@ -54,7 +54,9 @@ export function evaluate(wires, present) {
     checks.push({ label, ok: !problem, message: problem ?? 'OK' });
     return !problem;
   };
-  const grounded = (id) => nets.same(id, 'battery:BAT-');
+  // An ESP32 with no battery or driver (a standalone project) is powered over USB.
+  const usbOnly = present.has('esp32') && !present.has('battery') && !present.has('l298n');
+  const grounded = (id) => nets.same(id, 'battery:BAT-') || (usbOnly && nets.same(id, 'esp32:GND.1'));
   const gpio = (id) => {
     const pin = nets.members(id).find(isGpio);
     if (!pin) return null;
@@ -74,7 +76,7 @@ export function evaluate(wires, present) {
 
   const fromFive = driver && nets.same('esp32:VIN', 'l298n:5V');
   const fromBattery = present.has('battery') && nets.same('esp32:VIN', 'battery:BAT+');
-  const esp = present.has('esp32') && grounded('esp32:GND.1') && (fromFive || fromBattery);
+  const esp = present.has('esp32') && (usbOnly || (grounded('esp32:GND.1') && (fromFive || fromBattery)));
   io.esp = esp;
   if (present.has('esp32')) check('ESP32 power', esp ? null : 'Wire 5V to VIN and share GND with the battery');
 
